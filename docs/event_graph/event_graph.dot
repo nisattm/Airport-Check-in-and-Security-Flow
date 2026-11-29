@@ -1,0 +1,37 @@
+digraph EventGraph {
+  graph [rankdir=LR, splines=true, nodesep=1.0, ranksep=1.0, fontname="Helvetica", pad=0.4,
+         label=<<B>Event Graph – Airport check-in → security (tandem queue)</B><BR/><FONT POINT-SIZE="11">State: Qc = check-in queue, Sc = idle desks, Qs = security queue, Ss = idle scanners <BR/>Delays: tA ~ Exp(1.5), tC ~ Exp(4), tS ~ Exp(5) min · solid = unconditional, dashed = conditional · grey = event name in model.event_log<BR/><BR/><B>Terminating event E:</B> t ≥ OPEN_TIME (1440 min) and Qc = 0, Sc = N_DESKS, Qs = 0, Ss = N_SCANNERS (arrivals closed, system empty → stop)</FONT>>,
+         labelloc=t, fontsize=16];
+  node  [fontname="Helvetica", shape=plain];
+  edge  [fontname="Helvetica", fontsize=14, arrowsize=0.9, penwidth=1.3];
+
+  Run [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+    <TR><TD BORDER="1" STYLE="ROUNDED" BGCOLOR="#e8eef7" CELLPADDING="10"><B>Run</B></TD></TR>
+    <TR><TD><FONT POINT-SIZE="13">{Qc=0, Sc=N_DESKS,<BR/>Qs=0, Ss=N_SCANNERS}</FONT></TD></TR></TABLE>>];
+  Arrival [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+    <TR><TD BORDER="1" STYLE="ROUNDED" BGCOLOR="#e8eef7" CELLPADDING="10"><B>Arrival</B><BR/><FONT POINT-SIZE="10" COLOR="#555555">ARRIVAL</FONT></TD></TR>
+    <TR><TD><FONT POINT-SIZE="13">{Qc = Qc + 1}</FONT></TD></TR></TABLE>>];
+  StartCheckin [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+    <TR><TD BORDER="1" STYLE="ROUNDED" BGCOLOR="#e8eef7" CELLPADDING="10"><B>StartCheckin</B><BR/><FONT POINT-SIZE="10" COLOR="#555555">START_CHECKIN</FONT></TD></TR>
+    <TR><TD><FONT POINT-SIZE="13">{Qc = Qc − 1, Sc = Sc − 1}</FONT></TD></TR></TABLE>>];
+  EndCheckin [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+    <TR><TD BORDER="1" STYLE="ROUNDED" BGCOLOR="#e8eef7" CELLPADDING="10"><B>EndCheckin</B><BR/><FONT POINT-SIZE="10" COLOR="#555555">END_CHECKIN</FONT></TD></TR>
+    <TR><TD><FONT POINT-SIZE="13">{Sc = Sc + 1, Qs = Qs + 1}</FONT></TD></TR></TABLE>>];
+  StartSecurity [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+    <TR><TD BORDER="1" STYLE="ROUNDED" BGCOLOR="#e8eef7" CELLPADDING="10"><B>StartSecurity</B><BR/><FONT POINT-SIZE="10" COLOR="#555555">START_SECURITY</FONT></TD></TR>
+    <TR><TD><FONT POINT-SIZE="13">{Qs = Qs − 1, Ss = Ss − 1}</FONT></TD></TR></TABLE>>];
+  EndSecurity [label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+    <TR><TD BORDER="1" STYLE="ROUNDED" BGCOLOR="#e8eef7" CELLPADDING="10"><B>EndSecurity</B><BR/><FONT POINT-SIZE="10" COLOR="#555555">DEPARTURE</FONT></TD></TR>
+    <TR><TD><FONT POINT-SIZE="13">{Ss = Ss + 1}</FONT></TD></TR></TABLE>>];
+
+
+  Run -> Arrival [label="tA"];
+  Arrival:n -> Arrival:n [label="tA\n[t < OPEN_TIME]", style=dashed];
+  Arrival -> StartCheckin [label="0\n[Sc > 0]", style=dashed];
+  StartCheckin -> EndCheckin [label="tC"];
+  EndCheckin -> StartCheckin [label="0\n[Qc > 0]", style=dashed, constraint=false];
+  EndCheckin -> StartSecurity [label="0\n[Ss > 0]", style=dashed];
+  StartSecurity -> EndSecurity [label="tS"];
+  EndSecurity -> StartSecurity [label="0\n[Qs > 0]", style=dashed, constraint=false];
+
+}

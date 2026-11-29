@@ -1,6 +1,6 @@
 # Event Graph – Tandem queue: Check-in → Security
 
-The finished graph will be saved in this folder as `event_graph.png` (notebook Section 3 displays this file).
+The graph is `event_graph.png` in this folder (notebook Section 3 displays it). Source: `event_graph.dot`; redraw with `dot -Tpng -Gdpi=150 event_graph.dot -o event_graph.png`.
 Owner: Lane C (drawing), Lane A (consistency check against the model).
 
 ## State variables
@@ -33,7 +33,7 @@ Owner: Lane C (drawing), Lane A (consistency check against the model).
 
 | Source → Target | Delay | Condition |
 |---|---|---|
-| `Run` → `Arrival` | 0 | – |
+| `Run` → `Arrival` | `tA` | – (first passenger arrives after one interarrival time, as in `model.arrival_process`) |
 | `Arrival` → `Arrival` | `tA` | [t < OPEN_TIME] (arrivals stop at minute 1440) |
 | `Arrival` → `StartCheckin` | 0 | [Sc > 0] |
 | `StartCheckin` → `EndCheckin` | `tC` | – |
