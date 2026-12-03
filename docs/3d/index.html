@@ -66,6 +66,7 @@
   <p class="sub">3D replay of the SimPy event log · one simulated day</p>
   <select id="scenario" aria-label="Scenario"></select>
   <p class="note">Every scenario replays the same 958 passengers with the same service times (seed 42). Only the number of desks and scanners changes.</p>
+  <p class="note">The model has no walking time. The figures walk at a steady pace and keep the event-log order, so at high speeds they can trail the clock. The numbers on the right are always exact.</p>
   <div class="views">
     <button data-view="overview">Overview</button>
     <button data-view="checkin">Check-in</button>
@@ -137,26 +138,54 @@ if (!SCENARIOS) throw new Error("scenarios.js is missing");
 
 // ---------------------------------------------------------------- layout (metres)
 const LAYOUT = {
-  entrance: { x: -37, z: 0 },
+  entrance: { x: -31, z: 0 },
   exit: { x: 33, z: 0 },
   deskX: -14, deskGap: 3.2, deskStandX: -15.15, staffDeskX: -12.9,
   scanX: 18, scanGap: 4.5,
-  checkinQueue: { headX: -19.5, laneGap: -1.3, length: 16, spacing: 0.8, lanesDrawn: 4 },
+  checkinQueue: { headX: -19.5, laneGap: -1.3, length: 10, spacing: 0.8, lanesDrawn: 4 },
   securityQueue: { headX: 11, laneGap: -1.2, length: 24, spacing: 0.7, lanesDrawn: 12 },
 };
-const HALL = { x0: -38, x1: 34, z0: -18, z1: 18 };
+const HALL = { x0: -30, x1: 34, z0: -18, z1: 18 };
 
 // Position of the passenger with index i in a serpentine FIFO queue (0 = head).
+// The index runs along the snake: lane 0 ends at the head, the turns connect the lanes.
+const perLane = (q) => Math.floor(q.length / q.spacing);
 function queueSlot(q, i) {
-  const perLane = Math.floor(q.length / q.spacing);
-  const lane = Math.floor(i / perLane);
-  const j = i % perLane;
-  const along = lane % 2 === 0 ? j : perLane - 1 - j;
+  const n = perLane(q);
+  const lane = Math.floor(i / n);
+  const j = i % n;
+  const along = lane % 2 === 0 ? j : n - 1 - j;
   return {
     x: q.headX + lane * q.laneGap,
     z: -q.length / 2 + q.spacing / 2 + along * q.spacing,
     heading: lane % 2 === 0 ? Math.PI : 0, // face the next person in line
   };
+}
+
+// A point on the snake for a fractional index, so people walk around the turns.
+function pathPos(q, s) {
+  const i0 = Math.max(0, Math.floor(s)), f = s - i0;
+  const a = queueSlot(q, i0);
+  if (f < 1e-4) return a;
+  const b = queueSlot(q, i0 + 1);
+  return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, heading: a.heading };
+}
+
+// Walk around the barrier block to the open end of the tail lane, then step in.
+function joinRoute(q, rank) {
+  const lane = Math.floor(rank / perLane(q));
+  const side = lane % 2 === 0 ? 1 : -1; // the tail end of even lanes is at +z
+  const aisleZ = side * (q.length / 2 + 1.3);
+  const laneX = q.headX + lane * q.laneGap;
+  const backX = q.headX + (Math.max(q.lanesDrawn, lane + 1) - 0.5) * q.laneGap - 0.9;
+  const entry = (lane + 1) * perLane(q) - 1;
+  const end = queueSlot(q, entry);
+  return { points: [{ x: backX, z: aisleZ }, { x: laneX, z: aisleZ }, { x: end.x, z: end.z }], entry, side };
+}
+
+// Just past the front barrier, next to the head of the queue.
+function frontExit(q) {
+  return { x: q.headX - q.laneGap * 0.5 + 0.7, z: queueSlot(q, 0).z };
 }
 
 // ---------------------------------------------------------------- renderer and scene
@@ -441,9 +470,13 @@ function buildCrowd(n) {
   }
   crowd = {
     body, head, bag, n,
-    x: new Float32Array(n), z: new Float32Array(n), heading: new Float32Array(n),
-    bob: new Float32Array(n), visible: new Uint8Array(n), exiting: new Uint8Array(n),
-    phase: new Uint8Array(n), tx: new Float32Array(n), tz: new Float32Array(n), th: new Float32Array(n),
+    x: new Float32Array(n), z: new Float32Array(n), heading: new Float32Array(n), dir: new Float32Array(n),
+    bob: new Float32Array(n), moved: new Uint8Array(n),
+    phase: new Uint8Array(n),   // stage in the event log at the current time
+    stage: new Uint8Array(n),   // stage the figure has walked to (can trail the log)
+    mode: new Uint8Array(n),    // 0 = following waypoints, 1 = walking along a queue
+    route: new Array(n).fill(null), rIdx: new Uint16Array(n),
+    s: new Float32Array(n), entryS: new Float32Array(n), qIdx: new Int32Array(n), logIdx: new Int32Array(n),
   };
 }
 
@@ -497,7 +530,7 @@ function drawChartBase(S, series) {
 }
 
 function drawChart(t) {
-  if (!chartBase) return;
+  if (!chartBase || !chartBase.off.width || !chartBase.off.height) return; // panel hidden on small screens
   const { off, w, h, dpr, T } = chartBase;
   chartCtx.setTransform(1, 0, 0, 1, 0, 0);
   chartCtx.drawImage(off, 0, 0);
@@ -509,7 +542,7 @@ function drawChart(t) {
 
 // ---------------------------------------------------------------- replay state
 let S = null, series = null;
-let simT = 0, playing = true, speed = 10, snap = true, dragging = false;
+let simT = 0, playing = true, speed = 2, snap = true, dragging = false;
 const ciList = [], secList = [];
 const ui = Object.fromEntries(["clock", "admission", "s-arrived", "s-departed", "s-qc", "s-bc", "s-qs", "s-bs", "s-w",
   "play", "timeline", "end-label", "close-mark", "scenario", "speeds"].map((id) => [id, document.getElementById(id)]));
@@ -545,19 +578,21 @@ function computeState(t) {
     c.phase[i] = ph;
   }
   secList.sort((p, q) => S.secRank[p] - S.secRank[q]);
-  ciList.forEach((i, k) => { const s = queueSlot(LAYOUT.checkinQueue, k); c.tx[i] = s.x; c.tz[i] = s.z; c.th[i] = s.heading; });
-  secList.forEach((i, k) => { const s = queueSlot(LAYOUT.securityQueue, k); c.tx[i] = s.x; c.tz[i] = s.z; c.th[i] = s.heading; });
-  for (let i = 0; i < n; i++) {
-    const ph = c.phase[i];
-    if (ph === 2) { c.tx[i] = LAYOUT.deskStandX; c.tz[i] = stations.deskZ[S.desk[i]]; c.th[i] = Math.PI / 2; }
-    else if (ph === 4) { c.tx[i] = LAYOUT.scanX; c.tz[i] = stations.scanZ[S.scan[i]]; c.th[i] = Math.PI / 2; }
-    else if (ph === 5) { c.tx[i] = LAYOUT.exit.x + 2; c.tz[i] = ((i % 7) - 3) * 0.45; c.th[i] = Math.PI / 2; }
-  }
-  stations.deskLights.forEach((m, k) => (m.material = deskBusy[k] ? MAT.lightOn : MAT.lightOff));
-  stations.scanLights.forEach((m, k) => (m.material = scanBusy[k] ? MAT.lightOn : MAT.lightOff));
+  ciList.forEach((i, k) => (c.logIdx[i] = k));
+  secList.forEach((i, k) => (c.logIdx[i] = k));
   return { arrived, departed, wMean: departed ? wSum / departed : null, busyDesks, busyScanners,
     qc: ciList.length, qs: secList.length };
 }
+
+// ---------------------------------------------------------------- walking
+// The model has no walking time, so the figures walk at a steady pace and may
+// trail the clock by a little. They still pass each stage in event-log order:
+// nobody leaves a queue or a station before the log says so, and the queues
+// keep their FIFO order. The statistics panel always shows the exact log state.
+const CIQ = 1, DESK = 2, SECQ = 3, SCAN = 4, LEAVE = 5, GONE = 6;
+const QUEUE_OF = { [CIQ]: LAYOUT.checkinQueue, [SECQ]: LAYOUT.securityQueue };
+const visQueue = { [CIQ]: [], [SECQ]: [] };
+const walkSpeed = () => 4.2 * Math.pow(Math.max(1, speed / 2), 0.5); // metres per real second
 
 const dummy = new THREE.Object3D();
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -568,41 +603,147 @@ function angleLerp(a, b, k) {
   return a + d * k;
 }
 
-function moveCrowd(dt) {
-  const c = crowd, n = c.n;
-  for (let i = 0; i < n; i++) {
-    const ph = c.phase[i];
-    if (ph === 0 || (ph === 5 && (snap || !c.visible[i]))) {
-      c.visible[i] = 0; c.exiting[i] = 0;
-      continue;
-    }
-    if (!c.visible[i]) {
-      c.visible[i] = 1;
-      if (!snap) { c.x[i] = LAYOUT.entrance.x - 1.5; c.z[i] = LAYOUT.entrance.z + ((i % 5) - 2) * 0.5; c.heading[i] = Math.PI / 2; }
-    }
-    c.exiting[i] = ph === 5 ? 1 : 0;
-    const dx = c.tx[i] - c.x[i], dz = c.tz[i] - c.z[i], dist = Math.hypot(dx, dz);
-    if (snap) {
-      c.x[i] = c.tx[i]; c.z[i] = c.tz[i]; c.heading[i] = c.th[i]; c.bob[i] = 0;
-    } else if (dist > 0.02) {
-      const step = Math.min(dist, Math.max(3.4, dist * 2.4) * dt);
-      c.x[i] += (dx / dist) * step;
-      c.z[i] += (dz / dist) * step;
-      const facing = dist > 0.25 ? Math.atan2(dx, dz) : c.th[i];
-      c.heading[i] = angleLerp(c.heading[i], facing, Math.min(1, dt * 10));
-      c.bob[i] += dt * 13;
-    } else {
-      c.heading[i] = angleLerp(c.heading[i], c.th[i], Math.min(1, dt * 6));
-      c.bob[i] = 0;
-    }
-    if (c.exiting[i] && dist < 0.6) c.visible[i] = 0;
+const routeDone = (i) => crowd.mode[i] === 0 && (!crowd.route[i] || crowd.rIdx[i] >= crowd.route[i].length);
+
+function setRoute(i, points) {
+  crowd.route[i] = points; crowd.rIdx[i] = 0; crowd.mode[i] = 0;
+}
+
+function startStage(i, stage) {
+  const c = crowd;
+  c.stage[i] = stage;
+  const lane = ((i % 5) - 2) * 0.45;
+  if (stage === CIQ) {
+    c.x[i] = LAYOUT.entrance.x - 1.5; c.z[i] = LAYOUT.entrance.z + lane; c.heading[i] = c.dir[i] = Math.PI / 2;
+    const join = joinRoute(LAYOUT.checkinQueue, visQueue[CIQ].length);
+    visQueue[CIQ].push(i);
+    setRoute(i, join.points);
+    c.entryS[i] = join.entry;
+  } else if (stage === DESK) {
+    const z = stations.deskZ[S.desk[i]];
+    setRoute(i, [frontExit(LAYOUT.checkinQueue), { x: LAYOUT.deskStandX - 1.0, z }, { x: LAYOUT.deskStandX, z }]);
+  } else if (stage === SECQ) {
+    const z = stations.deskZ[S.desk[i]];
+    const join = joinRoute(LAYOUT.securityQueue, visQueue[SECQ].length);
+    visQueue[SECQ].push(i);
+    const edge = ((S.desks - 1) / 2) * LAYOUT.deskGap + 2.4; // walk around the end of the desk row
+    setRoute(i, [{ x: LAYOUT.deskStandX - 1.3, z }, { x: LAYOUT.deskStandX - 1.3, z: join.side * edge }, ...join.points]);
+    c.entryS[i] = join.entry;
+  } else if (stage === SCAN) {
+    const z = stations.scanZ[S.scan[i]];
+    setRoute(i, [frontExit(LAYOUT.securityQueue), { x: LAYOUT.scanX - 3, z }, { x: LAYOUT.scanX, z }]);
+  } else if (stage === LEAVE) {
+    const z = stations.scanZ[S.scan[i]];
+    setRoute(i, [{ x: LAYOUT.scanX + 3.6, z }, { x: LAYOUT.exit.x + 1.5, z: lane }]);
   }
+}
+
+// Put everybody where the log says, e.g. after scrubbing the timeline.
+function placeAll() {
+  const c = crowd;
+  for (let i = 0; i < c.n; i++) {
+    const ph = c.phase[i];
+    c.route[i] = null; c.rIdx[i] = 0; c.mode[i] = 0; c.moved[i] = 0; c.bob[i] = 0;
+    c.stage[i] = ph === 5 ? GONE : ph;
+    if (ph === CIQ || ph === SECQ) {
+      const p = queueSlot(QUEUE_OF[ph], c.logIdx[i]);
+      c.mode[i] = 1; c.s[i] = c.qIdx[i] = c.logIdx[i];
+      c.x[i] = p.x; c.z[i] = p.z; c.heading[i] = p.heading;
+    } else if (ph === DESK || ph === SCAN) {
+      c.x[i] = ph === DESK ? LAYOUT.deskStandX : LAYOUT.scanX;
+      c.z[i] = ph === DESK ? stations.deskZ[S.desk[i]] : stations.scanZ[S.scan[i]];
+      c.heading[i] = Math.PI / 2;
+    }
+  }
+}
+
+function orderQueues() {
+  const c = crowd;
+  visQueue[CIQ].length = 0; visQueue[SECQ].length = 0;
+  for (let i = 0; i < c.n; i++) {
+    const st = c.stage[i];
+    if (st === CIQ || st === SECQ) visQueue[st].push(i); // admission order = check-in FIFO order
+  }
+  visQueue[SECQ].sort((p, q) => S.secRank[p] - S.secRank[q]);
+  visQueue[CIQ].forEach((i, k) => (c.qIdx[i] = k));
+  visQueue[SECQ].forEach((i, k) => (c.qIdx[i] = k));
+}
+
+// Move figure i forward by distance d; returns true if it moved.
+function walk(i, d) {
+  const c = crowd;
+  if (c.mode[i] === 0) {
+    const r = c.route[i];
+    if (!r) return false;
+    let left = d;
+    while (left > 0 && c.rIdx[i] < r.length) {
+      const p = r[c.rIdx[i]];
+      const dx = p.x - c.x[i], dz = p.z - c.z[i], len = Math.hypot(dx, dz);
+      if (len > 1e-3) c.dir[i] = Math.atan2(dx, dz);
+      if (len <= left) { c.x[i] = p.x; c.z[i] = p.z; left -= len; c.rIdx[i]++; }
+      else { c.x[i] += (dx / len) * left; c.z[i] += (dz / len) * left; left = 0; }
+    }
+    if (c.rIdx[i] >= r.length && (c.stage[i] === CIQ || c.stage[i] === SECQ)) {
+      c.mode[i] = 1; c.s[i] = c.entryS[i]; // now in the lane: follow the snake
+    }
+    return left < d;
+  }
+  const q = QUEUE_OF[c.stage[i]];
+  const diff = c.qIdx[i] - c.s[i];
+  if (Math.abs(diff) < 1e-4) return false;
+  c.s[i] += Math.sign(diff) * Math.min(Math.abs(diff), d / q.spacing);
+  const p = pathPos(q, c.s[i]);
+  const dx = p.x - c.x[i], dz = p.z - c.z[i];
+  if (Math.hypot(dx, dz) > 1e-4) c.dir[i] = Math.atan2(dx, dz);
+  c.x[i] = p.x; c.z[i] = p.z;
+  return true;
+}
+
+function updateCrowd(dt) {
+  const c = crowd;
+  if (snap) placeAll();
+  orderQueues();
+  const deskBusy = new Uint8Array(S.desks), scanBusy = new Uint8Array(S.scanners);
+  const base = walkSpeed();
+  for (let i = 0; i < c.n; i++) {
+    const ph = c.phase[i];
+    let st = c.stage[i];
+    const atHead = c.mode[i] === 1 && c.qIdx[i] === 0 && c.s[i] < 0.05;
+    if (st === 0 && ph >= CIQ) startStage(i, CIQ);
+    else if (st === CIQ && ph > CIQ && atHead) startStage(i, DESK);
+    else if (st === DESK && ph > DESK && routeDone(i)) startStage(i, SECQ);
+    else if (st === SECQ && ph > SECQ && atHead) startStage(i, SCAN);
+    else if (st === SCAN && ph > SCAN && routeDone(i)) startStage(i, LEAVE);
+    else if (st === LEAVE && routeDone(i)) c.stage[i] = GONE;
+    st = c.stage[i];
+    if (st === 0 || st === GONE) continue;
+    if (snap) { c.moved[i] = 0; continue; }
+    // Figures that fall more than one stage behind the log walk faster to catch up.
+    const lag = Math.max(0, Math.min(ph, LEAVE) - st - 1);
+    c.moved[i] = walk(i, base * (1 + 0.7 * lag) * dt) ? 1 : 0;
+    const rest = c.mode[i] === 1 ? pathPos(QUEUE_OF[st], c.s[i]).heading : Math.PI / 2;
+    c.heading[i] = angleLerp(c.heading[i], c.moved[i] ? c.dir[i] : (st === DESK || st === SCAN ? Math.PI / 2 : rest),
+      Math.min(1, dt * (c.moved[i] ? 10 : 5)));
+    c.bob[i] = c.moved[i] ? c.bob[i] + dt * 11 : 0;
+    if (st === DESK && routeDone(i)) deskBusy[S.desk[i]] = 1;
+    if (st === SCAN && routeDone(i)) scanBusy[S.scan[i]] = 1;
+  }
+  if (snap) {
+    for (let i = 0; i < c.n; i++) {
+      if (c.stage[i] === DESK) deskBusy[S.desk[i]] = 1;
+      if (c.stage[i] === SCAN) scanBusy[S.scan[i]] = 1;
+    }
+  }
+  // Lights follow the figures, so a green light always has someone at the station.
+  stations.deskLights.forEach((m, k) => (m.material = deskBusy[k] ? MAT.lightOn : MAT.lightOff));
+  stations.scanLights.forEach((m, k) => (m.material = scanBusy[k] ? MAT.lightOn : MAT.lightOff));
 }
 
 function writeInstances() {
   const c = crowd, n = c.n;
   for (let i = 0; i < n; i++) {
-    if (!c.visible[i]) {
+    const st = c.stage[i];
+    if (st === 0 || st === GONE) {
       c.body.setMatrixAt(i, HIDDEN); c.head.setMatrixAt(i, HIDDEN); c.bag.setMatrixAt(i, HIDDEN);
       continue;
     }
@@ -613,8 +754,8 @@ function writeInstances() {
     dummy.updateMatrix(); c.body.setMatrixAt(i, dummy.matrix);
     dummy.position.set(c.x[i], 1.36 + lift, c.z[i]);
     dummy.updateMatrix(); c.head.setMatrixAt(i, dummy.matrix);
-    // Bags are handed over at check-in, so only show them before END_CHECKIN.
-    if (c.phase[i] <= 2) {
+    // Bags are handed over at the desk.
+    if (st === CIQ || (st === DESK && !routeDone(i))) {
       dummy.position.set(c.x[i] + 0.42 * Math.cos(th), 0, c.z[i] - 0.42 * Math.sin(th));
       dummy.updateMatrix(); c.bag.setMatrixAt(i, dummy.matrix);
     } else {
@@ -643,8 +784,8 @@ function updateUI(st) {
 
 // ---------------------------------------------------------------- camera views
 const VIEWS = {
-  overview: { pos: [-1, 34, 40], target: [-1, 0, 1] },
-  checkin: { pos: [-30, 13, 18], target: [-17, 0, 0] },
+  overview: { pos: [2, 34, 40], target: [2, 0, 1] },
+  checkin: { pos: [-28, 13, 17], target: [-18, 0, 0] },
   security: { pos: [2, 16, 24], target: [12, 0, -1] },
 };
 let flight = null;
@@ -664,7 +805,7 @@ SCENARIOS.forEach((sc, i) => {
 });
 ui.scenario.addEventListener("change", () => selectScenario(Number(ui.scenario.value)));
 
-for (const v of [2, 5, 10, 20, 40]) {
+for (const v of [1, 2, 5, 10, 20]) {
   const b = document.createElement("button");
   b.textContent = `${v} min/s`;
   b.classList.toggle("on", v === speed);
@@ -711,7 +852,7 @@ renderer.setAnimationLoop(() => {
     if (simT >= S.endTime) { simT = S.endTime; playing = false; }
   }
   const st = computeState(simT);
-  moveCrowd(dt);
+  updateCrowd(dt);
   snap = false;
   writeInstances();
   updateUI(st);
