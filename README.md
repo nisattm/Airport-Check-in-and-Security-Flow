@@ -23,11 +23,13 @@ The 2×2 factorial experiment compares 3 or 5 check-in desks with 2 or 4 securit
 
 ## Interactive 3D replay
 
-![3D replay of the baseline run: passengers queue for check-in and security](docs/assets/3d_replay.gif)
+**[Open the 3D replay in your browser](https://nisattm.github.io/Airport-Check-in-and-Security-Flow/3d/)**
+
+[![3D replay of the baseline run: passengers queue for check-in and security](docs/assets/3d_replay.gif)](https://nisattm.github.io/Airport-Check-in-and-Security-Flow/3d/)
 
 [`docs/3d/index.html`](docs/3d/index.html) replays the same SimPy event log in a 3D terminal built with Three.js. Passengers walk from the entrance through the serpentine queues to the desks and scanners. The label above each desk and scanner shows who it is serving and who is walking up to it. Clicking a passenger, or "Follow a passenger", shows that passenger's desk, scanner and waiting times. The page has play, pause, speed and timeline controls, camera views, live statistics and a Q(t) chart. A menu switches between the baseline and the four factorial scenarios. Every scenario replays the same 958 passengers, so only the capacity changes.
 
-Open the file in a browser with an internet connection, because the page loads Three.js from a CDN. To rebuild its data after a model change, run the following from the repository root.
+To run it from a clone, open the file in a browser with an internet connection, because the page loads Three.js from a CDN. To rebuild its data after a model change, run the following from the repository root.
 
 ```bash
 python scripts/build_3d.py
