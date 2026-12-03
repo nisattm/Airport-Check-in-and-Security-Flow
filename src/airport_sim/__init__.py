@@ -7,6 +7,7 @@ Modules and owners:
     plots           -> B(t) and Q(t) plots (Lane A)
     analysis        -> replications, confidence intervals, n for beta, factor experiments (Lane B)
     animation       -> animation that replays the event log, bonus (Lane C)
+    web3d           -> data export for the interactive 3D replay in docs/3d
 
 Usage from the notebook:
     import sys; sys.path.insert(0, "../src")

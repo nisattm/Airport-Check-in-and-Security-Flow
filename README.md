@@ -21,6 +21,18 @@ The 2×2 factorial experiment compares 3 or 5 check-in desks with 2 or 4 securit
 
 ![Interaction plot for desks and scanners](docs/assets/stage_b_interaction.png)
 
+## Interactive 3D replay
+
+[`docs/3d/index.html`](docs/3d/index.html) replays the same SimPy event log in a 3D terminal built with Three.js. Passengers walk from the entrance through the serpentine queues to the desks and scanners. The label above each desk and scanner shows who it is serving and who is walking up to it. Clicking a passenger, or "Follow a passenger", shows that passenger's desk, scanner and waiting times. The page has play, pause, speed and timeline controls, camera views, live statistics and a Q(t) chart. A menu switches between the baseline and the four factorial scenarios. Every scenario replays the same 958 passengers, so only the capacity changes.
+
+Open the file in a browser with an internet connection, because the page loads Three.js from a CDN. To rebuild its data after a model change, run the following from the repository root.
+
+```bash
+python scripts/build_3d.py
+```
+
+The 3D replay is an addition to the 2D animation in the submission notebook and does not change it.
+
 ## Model summary
 
 | Parameter | Value |
@@ -44,8 +56,11 @@ The 2×2 factorial experiment compares 3 or 5 check-in desks with 2 or 4 securit
 │   ├── plots.py                B(t), Q(t) plots (Lane A)
 │   ├── validation.py           Little's Law and Erlang-C checks (Lane A)
 │   ├── analysis.py             Replications, confidence intervals, β, experiments (Lane B)
-│   └── animation.py            2D animation, 10% bonus (Lane C)
+│   ├── animation.py            2D animation, 10% bonus (Lane C)
+│   └── web3d.py                Data export for the 3D replay
+├── scripts/build_3d.py         Rebuilds docs/3d/scenarios.js
 ├── docs/
+│   ├── 3d/                     Interactive 3D replay (Three.js)
 │   ├── PLAN.md                 Project plan and task division (Turkish)
 │   ├── assets/                 Images used in this README
 │   ├── event_graph/            Event graph drawing (Lane C)
