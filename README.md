@@ -68,3 +68,7 @@ The notebook reproduces the following files in `results/`. When the notebook is 
 | Animation | `animation.gif` |
 
 The Event Graph is embedded in the notebook and also available as a [PNG](docs/event_graph/event_graph.png). [Graphviz instructions](docs/event_graph/README.md) cover regenerating the PNG from its DOT source.
+
+## License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
