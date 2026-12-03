@@ -44,9 +44,9 @@ Hocanın metninde %10 ile ilgili tek ifade şu:
 
 Yani ek puanı **simülasyonun 2D/3D animasyonu** getiriyor. **Bu kısmı kesin olarak yapıyoruz.** Bizim için isteğe bağlı değil, diğer zorunlu teslimlerle aynı önemde. C hattının parçası (bkz. Bölüm 5): Faz 2'de ilk çalışan sürüm, Faz 3'te bitmiş hali. Teslim edilen notebook'ta (Bölüm 9) ve demoda gösterilecek.
 
-### Projenin tam tanımı (ekip arkadaşları ve Claude için bağlam)
+### Projenin tam tanımı (ekip arkadaşları için bağlam)
 
-> Bu bölüm tek başına okunabilecek şekilde yazıldı. Projeye yeni başlayan bir ekip üyesi ya da Claude oturumu önce bu bölümü okumalı. Kendi Claude'unuza bu bölümü (veya PLAN.md'nin tamamını) verip "ben X hattındayım, faz N'deyim" demeniz yeterli.
+> Bu bölüm tek başına okunabilecek şekilde yazıldı. Projeye yeni başlayan bir ekip üyesi önce bu bölümü okumalı.
 
 **1. Ders ve görev.** SENG-331 "Modelling and Simulation with Python" dersinin dönem projesi. Hocanın verdiği 20 projeden **Proje 2: Airport Check-in and Security Flow**'u seçtik. 3 kişilik ekibiz: Ceren Yüksel, Burkay Çakar, Nisa Atım. Python ve **SimPy** ile bir ayrık olay simülasyonu yapacağız.
 
@@ -97,7 +97,7 @@ Sistemin tamamı için: sistemde ortalama kalış süresi ve sistemdeki zaman-or
 
 **8. Çalışma düzeni.** İş üç hatta bölündü: **A Model**, **B Analiz**, **C Tasarım ve animasyon**. Üç faz var. Her fazda herkes farklı bir hatta çalışıyor, faz sonunda `docs/handoff/` altına devir notu yazıp PR açıyor, hattı devralan kişi PR'ı inceleyip kaldığı yerden devam ediyor (ayrıntı Bölüm 5).
 
-**9. Claude için kurallar.**
+**9. Çalışma kuralları.**
 - Dil: Bu plan (PLAN.md) Türkçe. Repodaki **diğer her şey İngilizce**: kod, yorumlar, notebook açıklamaları, dokümanlar, commit mesajları ve PR'lar (ders İngilizce).
 - Kendi hattının dışındaki dosyalarda büyük değişiklik yapma. Gerekirse devir notuna veya PR açıklamasına yaz.
 - Projeye yalnızca proje metninin istediklerini ve bu planda aldığımız kararları koy. Metinde verilmeyen bir değer gerekiyorsa senaryoya göre en mantıklısını seç ve gerekçesini yaz.
