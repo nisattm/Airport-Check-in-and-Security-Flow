@@ -675,7 +675,8 @@ function computeState(t) {
 //  * a desk or scanner serves one person at a time; the next one waits just in front of it;
 //  * figures join the security queue in the log's order.
 // Walking takes time the model does not have, so figures that fall behind walk faster.
-const walkSpeed = () => 4.5 * Math.pow(Math.max(1, speed / 2), 0.5); // metres per real second
+// Proportional up to 2 min/s, then grows more slowly so fast replays do not look like teleporting.
+const walkSpeed = () => 4.5 * (speed <= 2 ? speed / 2 : Math.sqrt(speed / 2)); // metres per real second
 
 const dummy = new THREE.Object3D();
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -866,7 +867,7 @@ function updateCrowd(dt) {
     if (st === ST_WAIT || st === ST_GONE) continue;
     const rest = c.mode[i] === 1 ? pathPos(QUEUE_OF[st], c.s[i]).heading : c.mode[i] === 2 ? Math.PI / 2 : c.dir[i];
     c.heading[i] = angleLerp(c.heading[i], c.moved[i] ? c.dir[i] : rest, Math.min(1, dt * (c.moved[i] ? 10 : 5)));
-    c.bob[i] = c.moved[i] ? c.bob[i] + dt * 11 : 0;
+    c.bob[i] = c.moved[i] ? c.bob[i] + dt * 11 * Math.min(2, walkSpeed() / 4.5) : 0; // steps follow the walking speed
   }
 }
 
