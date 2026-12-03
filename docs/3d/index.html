@@ -7,7 +7,7 @@
 <style>
   :root {
     --ink: #172b40; --muted: #4b6278; --panel: rgba(255, 255, 255, 0.9); --border: #ccd8e4;
-    --teal: #08756a; --amber: #b5561a; --ci: #2f6fb0; --sec: #e07b24;
+    --teal: #08756a; --amber: #b5561a; --ci: #2f6fb0; --sec: #e07b24; --pick: #f59e0b;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #dfe7ef; color: var(--ink);
@@ -21,9 +21,11 @@
   select, button { font: inherit; font-size: 13px; color: var(--ink); background: #fff;
     border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
   select { width: 100%; }
+  button.on { background: #e6eef6; font-weight: 600; }
   .note { font-size: 11.5px; color: var(--muted); margin: 8px 0 0; line-height: 1.4; }
-  .views { display: flex; gap: 6px; margin-top: 10px; }
-  .views button { flex: 1; padding: 5px 6px; font-size: 12px; }
+  .row { display: flex; gap: 6px; margin-top: 10px; }
+  .row button { flex: 1; padding: 5px 6px; font-size: 12px; }
+  #pick-random { width: 100%; margin-top: 8px; font-weight: 600; border-color: var(--pick); background: #fff7e8; }
   #stats { top: 16px; right: 16px; width: 260px; padding: 12px 14px; }
   .clock { display: flex; justify-content: space-between; align-items: center; }
   .clock .t { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -38,6 +40,18 @@
   #chart { width: 100%; height: 86px; display: block; margin-top: 10px; }
   .legend { font-size: 11px; color: var(--muted); display: flex; gap: 12px; margin-top: 4px; }
   .sw { display: inline-block; width: 12px; height: 3px; vertical-align: middle; margin-right: 4px; border-radius: 2px; }
+  #pax { left: 16px; bottom: 84px; width: 300px; padding: 12px 14px; }
+  #pax[hidden] { display: none; }
+  .pax-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .pax-head b { font-size: 20px; }
+  .pax-head b::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+    background: var(--pick); margin-right: 7px; vertical-align: middle; }
+  #pax-status { font-size: 12px; color: var(--teal); font-weight: 600; text-align: right; }
+  #pax-steps { list-style: none; margin: 8px 0; padding: 0; font-size: 12.5px; }
+  #pax-steps li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 6px; border-radius: 6px; color: #8a9bab; }
+  #pax-steps li.done { color: var(--ink); }
+  #pax-steps li.now { background: #fff3dc; color: var(--ink); font-weight: 600; }
+  #pax-steps li span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
   #controls { left: 50%; bottom: 16px; transform: translateX(-50%); width: min(880px, calc(100% - 32px));
     padding: 10px 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   #play { width: 84px; font-weight: 600; background: var(--ink); color: #fff; border-color: var(--ink); }
@@ -45,17 +59,16 @@
   .seg button { border-radius: 0; margin-left: -1px; padding: 6px 8px; }
   .seg button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
   .seg button:last-child { border-radius: 0 8px 8px 0; }
-  .seg button.on { background: #e6eef6; font-weight: 600; }
   #timeline-wrap { position: relative; flex: 1; min-width: 200px; }
   #timeline { width: 100%; margin: 0; accent-color: var(--teal); }
   #close-mark { position: absolute; top: -6px; width: 2px; height: 6px; background: var(--amber); pointer-events: none; }
   .lbl { font-size: 12px; color: var(--muted); }
-  #help { position: fixed; left: 16px; bottom: 16px; font-size: 11px; color: var(--muted); }
+  #help { position: fixed; right: 16px; bottom: 84px; font-size: 11px; color: var(--muted); text-align: right; }
   #error { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; }
   #error[hidden] { display: none; }
   #error div { max-width: 460px; background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 20px; line-height: 1.45; }
   @media (max-width: 900px) { #help { display: none; } }
-  @media (max-width: 760px) { #stats { display: none; } #info { width: auto; right: 16px; } }
+  @media (max-width: 760px) { #stats { display: none; } #info { width: auto; right: 16px; } #pax { right: 16px; width: auto; } }
 </style>
 </head>
 <body>
@@ -66,12 +79,13 @@
   <p class="sub">3D replay of the SimPy event log · one simulated day</p>
   <select id="scenario" aria-label="Scenario"></select>
   <p class="note">Every scenario replays the same 958 passengers with the same service times (seed 42). Only the number of desks and scanners changes.</p>
-  <p class="note">The model has no walking time. The figures walk at a steady pace and keep the event-log order, so at high speeds they can trail the clock. The numbers on the right are always exact.</p>
-  <div class="views">
+  <div class="row">
     <button data-view="overview">Overview</button>
     <button data-view="checkin">Check-in</button>
     <button data-view="security">Security</button>
   </div>
+  <button id="pick-random">Follow a passenger</button>
+  <p class="note">Or click anyone in the terminal to see which desk and scanner they use. The labels above the desks and scanners show who is being served.</p>
 </section>
 
 <section id="stats" class="panel" aria-live="off">
@@ -93,6 +107,13 @@
     <span><span class="sw" style="background: var(--ci)"></span>Check-in queue</span>
     <span><span class="sw" style="background: var(--sec)"></span>Security queue</span>
   </div>
+  <p class="note">These numbers come straight from the event log. The model has no walking time, so the figures can trail the clock by a few minutes at high speeds. They always keep the log's order.</p>
+</section>
+
+<section id="pax" class="panel" hidden>
+  <div class="pax-head"><b id="pax-id"></b><span id="pax-status"></span></div>
+  <ol id="pax-steps"></ol>
+  <div class="row"><button id="pax-follow">Follow</button><button id="pax-close">Close</button></div>
 </section>
 
 <section id="controls" class="panel">
@@ -105,7 +126,7 @@
   <span class="lbl" id="end-label"></span>
 </section>
 
-<div id="help">Drag to orbit · scroll to zoom · right-drag to pan · Space to play or pause</div>
+<div id="help">Drag to orbit · scroll to zoom · right-drag to pan<br>Click a person to select · Space to play or pause</div>
 
 <div id="error" hidden><div id="error-text"></div></div>
 
@@ -136,34 +157,55 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 const SCENARIOS = window.SCENARIOS;
 if (!SCENARIOS) throw new Error("scenarios.js is missing");
 
-// ---------------------------------------------------------------- layout (metres)
-const LAYOUT = {
-  entrance: { x: -31, z: 0 },
-  exit: { x: 33, z: 0 },
-  deskX: -14, deskGap: 3.2, deskStandX: -15.15, staffDeskX: -12.9,
-  scanX: 18, scanGap: 4.5,
-  checkinQueue: { headX: -19.5, laneGap: -1.3, length: 10, spacing: 0.8, lanesDrawn: 4 },
-  securityQueue: { headX: 11, laneGap: -1.2, length: 24, spacing: 0.7, lanesDrawn: 12 },
-};
-const HALL = { x0: -30, x1: 34, z0: -18, z1: 18 };
+// ================================================================ layout (metres, flow along +x)
+const HALL = { x0: -30, x1: 40, z0: -18, z1: 18 };
+const DOOR_IN = { x: -31.5, z: 0 };
+const DOOR_OUT = { x: 41.5, z: 0 };
+const DESKS = { x: -14, gap: 3.2, standX: -15.2, staffX: -12.9 };
+const SCANNERS = { x: 22, gap: 4.5 };
+// Serpentine queues. `lanes` is set per scenario from the longest queue in the log.
+const CHECKIN_Q = { headX: -19.5, laneGap: -1.4, length: 10, spacing: 1.0, lanes: 3 };
+const SECURITY_Q = { headX: 15, laneGap: -1.4, length: 24, spacing: 0.9, lanes: 5 };
 
-// Position of the passenger with index i in a serpentine FIFO queue (0 = head).
-// The index runs along the snake: lane 0 ends at the head, the turns connect the lanes.
+// Stages a figure goes through. The event log gives the same numbers 0-5.
+const ST_WAIT = 0, ST_CIQ = 1, ST_DESK = 2, ST_SECQ = 3, ST_SCAN = 4, ST_LEAVE = 5, ST_GONE = 6;
+const QUEUE_OF = { [ST_CIQ]: CHECKIN_Q, [ST_SECQ]: SECURITY_Q };
+
+// ================================================================ queue geometry
+// Index 0 is the head. The index runs along the snake: lane 0 ends at the head,
+// each lane turns into the next one, and the only way in is the open end of the
+// last lane. The only way out is the gap next to the head.
 const perLane = (q) => Math.floor(q.length / q.spacing);
+const laneX = (q, k) => q.headX + k * q.laneGap;
+const lastIndex = (q) => q.lanes * perLane(q) - 1;
+const entrySide = (q) => ((q.lanes - 1) % 2 === 0 ? 1 : -1);
+const capZ = (q) => q.length / 2 + 0.5;
+
 function queueSlot(q, i) {
   const n = perLane(q);
   const lane = Math.floor(i / n);
   const j = i % n;
   const along = lane % 2 === 0 ? j : n - 1 - j;
   return {
-    x: q.headX + lane * q.laneGap,
+    x: laneX(q, lane),
     z: -q.length / 2 + q.spacing / 2 + along * q.spacing,
-    heading: lane % 2 === 0 ? Math.PI : 0, // face the next person in line
+    heading: lane % 2 === 0 ? Math.PI : 0, // face the person ahead
   };
 }
 
-// A point on the snake for a fractional index, so people walk around the turns.
+// The entrance gap, just outside the last lane.
+function gateIn(q) {
+  return { x: laneX(q, q.lanes - 1), z: entrySide(q) * (q.length / 2 + 1.1) };
+}
+
+// A point on the snake for a fractional index. Indices between lastIndex and
+// lastIndex + 1 lie between the last slot and the entrance gap.
 function pathPos(q, s) {
+  const last = lastIndex(q);
+  if (s > last) {
+    const a = queueSlot(q, last), b = gateIn(q), f = Math.min(1, s - last);
+    return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, heading: a.heading + Math.PI };
+  }
   const i0 = Math.max(0, Math.floor(s)), f = s - i0;
   const a = queueSlot(q, i0);
   if (f < 1e-4) return a;
@@ -171,24 +213,23 @@ function pathPos(q, s) {
   return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, heading: a.heading };
 }
 
-// Walk around the barrier block to the open end of the tail lane, then step in.
-function joinRoute(q, rank) {
-  const lane = Math.floor(rank / perLane(q));
-  const side = lane % 2 === 0 ? 1 : -1; // the tail end of even lanes is at +z
-  const aisleZ = side * (q.length / 2 + 1.3);
-  const laneX = q.headX + lane * q.laneGap;
-  const backX = q.headX + (Math.max(q.lanesDrawn, lane + 1) - 0.5) * q.laneGap - 0.9;
-  const entry = (lane + 1) * perLane(q) - 1;
-  const end = queueSlot(q, entry);
-  return { points: [{ x: backX, z: aisleZ }, { x: laneX, z: aisleZ }, { x: end.x, z: end.z }], entry, side };
+// From the side the passengers come from (−x), around the barrier block to the entrance gap.
+function approachRoute(q) {
+  const g = gateIn(q);
+  return [{ x: g.x + q.laneGap * 1.4, z: g.z }, g];
 }
 
-// Just past the front barrier, next to the head of the queue.
-function frontExit(q) {
-  return { x: q.headX - q.laneGap * 0.5 + 0.7, z: queueSlot(q, 0).z };
+// Out through the gap next to the head, then clear of the front barrier.
+function exitRoute(q) {
+  const z = -(q.length / 2 + 1.1);
+  return [{ x: q.headX, z }, { x: q.headX - q.laneGap * 1.6, z }];
 }
 
-// ---------------------------------------------------------------- renderer and scene
+function sizeQueue(q, longest) {
+  q.lanes = Math.max(2, Math.ceil((longest * 1.15 + 6) / perLane(q)));
+}
+
+// ================================================================ renderer and scene
 const canvas = document.getElementById("scene");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -199,21 +240,21 @@ renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdfe7ef);
-scene.fog = new THREE.Fog(0xdfe7ef, 110, 200);
+scene.fog = new THREE.Fog(0xdfe7ef, 120, 220);
 
 const camera = new THREE.PerspectiveCamera(42, 1, 0.5, 400);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI / 2.08;
-controls.minDistance = 8;
-controls.maxDistance = 140;
+controls.minDistance = 6;
+controls.maxDistance = 150;
 
 scene.add(new THREE.HemisphereLight(0xeef4fb, 0x8b95a1, 1.5));
 const sun = new THREE.DirectionalLight(0xffffff, 2.0);
-sun.position.set(18, 42, 26);
+sun.position.set(22, 46, 28);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 30, bottom: -30, near: 1, far: 120 });
+Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 32, bottom: -32, near: 1, far: 130 });
 sun.shadow.bias = -0.0005;
 scene.add(sun);
 
@@ -225,27 +266,26 @@ const MAT = {
   belt: std(0x2b3138), machine: std(0x5d6d7e), tunnel: std(0x37506b),
   post: std(0x9aa6b2, { metalness: 0.6, roughness: 0.3 }), tape: std(0x2f6fb0),
   staff: std(0x1f3a5a), skin: std(0xe0ac69),
-  lightOn: std(0x22c55e, { emissive: 0x22c55e, emissiveIntensity: 1.2 }),
-  lightOff: std(0x9aa5b1),
 };
 
-// ---------------------------------------------------------------- labels
-function textSprite(text, { height = 1, color = "#172b40", bg = "rgba(255,255,255,0.94)", weight = 700 } = {}) {
+// ================================================================ labels
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.fill();
+}
+
+function textSprite(text, { height = 1, color = "#172b40", bg = "rgba(255,255,255,0.94)" } = {}) {
   const px = 64;
   const c = document.createElement("canvas");
   const ctx = c.getContext("2d");
-  const font = `${weight} ${px}px system-ui, -apple-system, Segoe UI, sans-serif`;
+  const font = `700 ${px}px system-ui, -apple-system, Segoe UI, sans-serif`;
   ctx.font = font;
-  const w = Math.ceil(ctx.measureText(text).width + px * 0.9);
-  const h = Math.ceil(px * 1.55);
+  const w = Math.ceil(ctx.measureText(text).width + px * 0.9), h = Math.ceil(px * 1.55);
   c.width = w; c.height = h;
+  ctx.fillStyle = bg;
+  roundRect(ctx, 0, 0, w, h, h * 0.28);
   ctx.font = font;
-  if (bg) {
-    ctx.fillStyle = bg;
-    ctx.beginPath();
-    ctx.roundRect(0, 0, w, h, h * 0.28);
-    ctx.fill();
-  }
   ctx.fillStyle = color;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -258,7 +298,42 @@ function textSprite(text, { height = 1, color = "#172b40", bg = "rgba(255,255,25
   return sprite;
 }
 
-// ---------------------------------------------------------------- static hall
+// A station sign: name on top, the passenger being served below. Turns teal while busy.
+function stationPlate(name, height = 1.05) {
+  const W = 260, H = 160;
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const ctx = c.getContext("2d");
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthWrite: false }));
+  sprite.scale.set(height * (W / H), height, 1);
+  let last = null;
+  // who: passenger at the station, or walking to it when `coming` is true.
+  sprite.userData.show = (who, picked, coming = false) => {
+    const key = `${who}|${picked}|${coming}`;
+    if (key === last) return;
+    last = key;
+    const busy = who && !coming;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = picked ? "#f59e0b" : busy ? "rgba(8,117,106,0.96)" : "rgba(255,255,255,0.94)";
+    roundRect(ctx, 0, 0, W, H, 34);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = busy || picked ? "#ffffff" : "#172b40";
+    ctx.font = "700 62px system-ui, -apple-system, Segoe UI, sans-serif";
+    ctx.fillText(name, W / 2, 50);
+    ctx.font = "600 48px system-ui, -apple-system, Segoe UI, sans-serif";
+    ctx.fillStyle = busy || picked ? "#ffffff" : coming ? "#08756a" : "#8a9bab";
+    ctx.fillText(!who ? "free" : coming ? `→ ${who}` : who, W / 2, 116);
+    map.needsUpdate = true;
+  };
+  sprite.userData.show(null, false);
+  return sprite;
+}
+
+// ================================================================ static hall
 function floorTexture() {
   const c = document.createElement("canvas");
   c.width = c.height = 256;
@@ -283,6 +358,7 @@ function box(w, h, d, material, x, y, z, { cast = true, receive = true } = {}) {
   return mesh;
 }
 
+const hallSigns = {};
 function buildHall() {
   const width = HALL.x1 - HALL.x0, depth = HALL.z1 - HALL.z0, cx = (HALL.x0 + HALL.x1) / 2;
   const tex = floorTexture();
@@ -298,7 +374,6 @@ function buildHall() {
   outside.position.y = -0.02;
   scene.add(outside);
 
-  // Back wall with windows, low side walls with doors.
   scene.add(box(width, 7, 0.4, MAT.wall, cx, 3.5, HALL.z0 - 0.2));
   for (let x = HALL.x0 + 5; x < HALL.x1 - 3; x += 8) {
     const pane = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 3.6), MAT.window);
@@ -307,67 +382,79 @@ function buildHall() {
   }
   const door = 2.6, side = 3;
   for (const x of [HALL.x0 - 0.2, HALL.x1 + 0.2]) {
-    const len = (depth / 2) - door;
+    const len = depth / 2 - door;
     scene.add(box(0.4, side, len, MAT.wall, x, side / 2, HALL.z0 + len / 2));
     scene.add(box(0.4, side, len, MAT.wall, x, side / 2, HALL.z1 - len / 2));
     scene.add(box(0.5, 0.3, door * 2 + 0.4, MAT.frame, x, side + 0.15, 0));
   }
-
   const signs = [
-    ["ENTRANCE", LAYOUT.entrance.x + 1, 4.6, 0, 1.3],
-    ["CHECK-IN", LAYOUT.deskX, 6.2, 0, 1.8],
-    ["SECURITY", LAYOUT.scanX, 6.2, 0, 1.8],
-    ["GATES  →", LAYOUT.exit.x - 1, 4.6, 0, 1.3],
+    ["ENTRANCE", HALL.x0 + 1, 4.6, 1.3],
+    ["CHECK-IN", DESKS.x, 6.4, 1.8],
+    ["SECURITY", SCANNERS.x, 6.4, 1.8],
+    ["GATES  →", HALL.x1 - 1, 4.6, 1.3],
   ];
-  for (const [text, x, y, z, h] of signs) {
+  for (const [text, x, y, h] of signs) {
     const s = textSprite(text, { height: h, color: "#ffffff", bg: "rgba(23,43,64,0.92)" });
-    s.position.set(x, y, z);
+    s.position.set(x, y, 0);
     scene.add(s);
+    hallSigns[text] = s;
   }
-  buildQueueBarriers(LAYOUT.checkinQueue);
-  buildQueueBarriers(LAYOUT.securityQueue);
 }
 
-// Retractable-belt barriers between the lanes of a serpentine queue.
-function buildQueueBarriers(q) {
-  const half = q.length / 2, gap = 1.4;
-  const postGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.95, 10);
-  const baseGeo = new THREE.CylinderGeometry(0.16, 0.18, 0.04, 16);
-  const posts = [];
-  for (let k = -1; k < q.lanesDrawn; k++) {
-    const x = q.headX + (k + 0.5) * q.laneGap;
-    // k = -1 is the front line; its opening lets the head of the queue leave.
-    const openAtPlus = k >= 0 && k % 2 === 0;
-    const z0 = openAtPlus ? -half : -half + gap;
-    const z1 = openAtPlus ? half - gap : half;
-    const tape = box(0.035, 0.06, z1 - z0, MAT.tape, x, 0.9, (z0 + z1) / 2, { cast: false });
-    scene.add(tape);
-    const n = Math.max(1, Math.round((z1 - z0) / 2.6));
-    for (let p = 0; p <= n; p++) posts.push([x, z0 + (p * (z1 - z0)) / n]);
+// Belt barriers: a front line, one line between each pair of lanes with a gap at
+// the turn, a back line, and end caps with the entrance and exit gaps.
+function buildBarriers(q, group) {
+  const zc = capZ(q), half = q.length / 2, turn = 1.3;
+  const xb = (k) => q.headX + (k + 0.5) * q.laneGap; // line behind lane k; xb(-1) is the front line
+  const segs = [[xb(-1), -zc, xb(-1), zc], [xb(q.lanes - 1), -zc, xb(q.lanes - 1), zc]];
+  for (let k = 0; k < q.lanes - 1; k++) {
+    const turnsAtPlus = k % 2 === 0;
+    segs.push(turnsAtPlus ? [xb(k), -zc, xb(k), half - turn] : [xb(k), -(half - turn), xb(k), zc]);
   }
-  const postMesh = new THREE.InstancedMesh(postGeo, MAT.post, posts.length);
-  const baseMesh = new THREE.InstancedMesh(baseGeo, MAT.post, posts.length);
+  for (const side of [-1, 1]) {
+    const gaps = [];
+    if (side === -1) gaps.push([xb(0), xb(-1)]); // exit next to the head
+    if (side === entrySide(q)) gaps.push([xb(q.lanes - 1), xb(q.lanes - 2)]); // entrance into the last lane
+    gaps.sort((a, b) => a[0] - b[0]);
+    let x = xb(q.lanes - 1);
+    for (const [g0, g1] of gaps) {
+      if (g0 > x + 1e-6) segs.push([x, side * zc, g0, side * zc]);
+      x = Math.max(x, g1);
+    }
+    if (xb(-1) > x + 1e-6) segs.push([x, side * zc, xb(-1), side * zc]);
+  }
+  const posts = [];
+  for (const [x0, z0, x1, z1] of segs) {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const tape = new THREE.Mesh(new THREE.BoxGeometry(x0 === x1 ? 0.035 : len, 0.06, x0 === x1 ? len : 0.035), MAT.tape);
+    tape.position.set((x0 + x1) / 2, 0.9, (z0 + z1) / 2);
+    group.add(tape);
+    const n = Math.max(1, Math.round(len / 2.4));
+    for (let p = 0; p <= n; p++) posts.push([x0 + ((x1 - x0) * p) / n, z0 + ((z1 - z0) * p) / n]);
+  }
+  const postMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.045, 0.045, 0.95, 10), MAT.post, posts.length);
+  const baseMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.18, 0.04, 16), MAT.post, posts.length);
   const m = new THREE.Matrix4();
   posts.forEach(([x, z], i) => {
     postMesh.setMatrixAt(i, m.makeTranslation(x, 0.475, z));
     baseMesh.setMatrixAt(i, m.makeTranslation(x, 0.02, z));
   });
   postMesh.castShadow = true;
-  scene.add(postMesh, baseMesh);
+  group.add(postMesh, baseMesh);
 }
 
-// ---------------------------------------------------------------- people geometry
-const BODY = new THREE.CapsuleGeometry(0.26, 0.62, 4, 10);
-const HEAD = new THREE.SphereGeometry(0.19, 16, 12);
-const BAG = new THREE.BoxGeometry(0.2, 0.5, 0.36);
-BAG.translate(0, 0.27, 0);
+// ================================================================ people geometry
+const BODY = new THREE.CapsuleGeometry(0.25, 0.62, 4, 10);
+const HEAD = new THREE.SphereGeometry(0.18, 16, 12);
+const BAG = new THREE.BoxGeometry(0.16, 0.44, 0.32);
+BAG.translate(0, 0.24, 0);
 
 function staffMember(x, z, heading) {
   const g = new THREE.Group();
   const body = new THREE.Mesh(BODY, MAT.staff);
   body.position.y = 0.6;
   const head = new THREE.Mesh(HEAD, MAT.skin);
-  head.position.y = 1.36;
+  head.position.y = 1.34;
   body.castShadow = head.castShadow = true;
   g.add(body, head);
   g.position.set(x, 0, z);
@@ -375,12 +462,11 @@ function staffMember(x, z, heading) {
   return g;
 }
 
-// ---------------------------------------------------------------- stations (rebuilt per scenario)
+// ================================================================ stations and barriers (rebuilt per scenario)
 let stations = null;
-
-function slotZ(count, gap) {
-  return Array.from({ length: count }, (_, k) => (k - (count - 1) / 2) * gap);
-}
+const slotZ = (count, gap) => Array.from({ length: count }, (_, k) => (k - (count - 1) / 2) * gap);
+// Scanners start level with the security queue exit, so the walk from the head is short.
+const scannerZ = (count) => Array.from({ length: count }, (_, k) => exitRoute(SECURITY_Q)[0].z + 1.6 + k * SCANNERS.gap);
 
 function buildStations(S) {
   if (stations) {
@@ -391,28 +477,23 @@ function buildStations(S) {
     });
   }
   const group = new THREE.Group();
-  const deskZ = slotZ(S.desks, LAYOUT.deskGap);
-  const scanZ = slotZ(S.scanners, LAYOUT.scanGap);
-  const deskLights = [], scanLights = [];
-  const X = LAYOUT.deskX;
-
+  const deskZ = slotZ(S.desks, DESKS.gap);
+  const scanZ = scannerZ(S.scanners);
+  hallSigns.SECURITY.position.z = scanZ[0] - 3.5; // behind the first scanner, clear of the labels
+  const deskPlates = [], scanPlates = [];
+  const X = DESKS.x;
   deskZ.forEach((z, k) => {
     group.add(box(1.0, 1.02, 2.4, MAT.counter, X, 0.51, z));
     group.add(box(1.2, 0.07, 2.6, MAT.counterTop, X, 1.06, z));
     group.add(box(0.06, 0.38, 0.55, MAT.screen, X + 0.25, 1.32, z - 0.5));
-    group.add(box(0.9, 0.14, 0.8, MAT.belt, X - 0.05, 0.3, z + 1.65)); // bag scale
-    group.add(staffMember(LAYOUT.staffDeskX, z, -Math.PI / 2));
-    group.add(box(0.06, 1.3, 0.06, MAT.frame, X + 0.4, 1.7, z + 1.1, { cast: false }));
-    const light = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), MAT.lightOff);
-    light.position.set(X + 0.4, 2.45, z + 1.1);
-    group.add(light);
-    deskLights.push(light);
-    const label = textSprite(`D${k + 1}`, { height: 0.62 });
-    label.position.set(X, 3.0, z);
-    group.add(label);
+    group.add(box(0.9, 0.14, 0.8, MAT.belt, X - 0.05, 0.3, z + 1.65)); // bag drop
+    group.add(staffMember(DESKS.staffX, z, -Math.PI / 2));
+    const plate = stationPlate(`D${k + 1}`);
+    plate.position.set(X, 3.1, z);
+    group.add(plate);
+    deskPlates.push(plate);
   });
-
-  const SX = LAYOUT.scanX;
+  const SX = SCANNERS.x;
   scanZ.forEach((z, k) => {
     for (const dz of [-0.85, 0.85]) group.add(box(0.32, 2.3, 0.3, MAT.arch, SX, 1.15, z + dz));
     group.add(box(0.5, 0.38, 2.0, MAT.arch, SX, 2.42, z));
@@ -421,30 +502,28 @@ function buildStations(S) {
     group.add(box(5.2, 0.04, 0.7, MAT.belt, SX, 0.74, z + 1.75, { cast: false }));
     group.add(box(1.7, 1.15, 1.0, MAT.tunnel, SX, 1.2, z + 1.75));
     group.add(staffMember(SX + 1.3, z - 1.35, -Math.PI / 2));
-    const light = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), MAT.lightOff);
-    light.position.set(SX, 2.82, z);
-    group.add(light);
-    scanLights.push(light);
-    const label = textSprite(`S${k + 1}`, { height: 0.62 });
-    label.position.set(SX, 3.45, z);
-    group.add(label);
+    const plate = stationPlate(`S${k + 1}`);
+    plate.position.set(SX, 3.55, z);
+    group.add(plate);
+    scanPlates.push(plate);
   });
-
+  buildBarriers(CHECKIN_Q, group);
+  buildBarriers(SECURITY_Q, group);
   scene.add(group);
-  stations = { group, deskZ, scanZ, deskLights, scanLights };
+  stations = { group, deskZ, scanZ, deskPlates, scanPlates };
 }
 
-// ---------------------------------------------------------------- passengers
+// ================================================================ passengers
 const SHIRTS = [0xe4572e, 0xf3a712, 0x29335c, 0x669bbc, 0x8fb36b, 0xc1666b, 0x4f6d7a, 0xd98c8c,
   0x8c5383, 0x2a9d8f, 0xe9c46a, 0x264653, 0x7a9e7e, 0xb56576];
 const SKINS = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac];
 const BAGS = [0x3d405b, 0x81b29a, 0xe07a5f, 0xf2cc8f, 0x5c5c5c, 0x6d597a];
-
 const hash = (n, salt) => {
   let h = (n * 2654435761 + salt * 40503) >>> 0;
   h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13;
   return h >>> 0;
 };
+const paxName = (i) => `P${i + 1}`; // the model numbers passengers from 1 in arrival order
 
 let crowd = null;
 
@@ -458,6 +537,8 @@ function buildCrowd(n) {
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.castShadow = true;
     mesh.frustumCulled = false;
+    // People move every frame, so give the picker a sphere that covers the hall.
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(5, 0, 0), 120);
     scene.add(mesh);
     return mesh;
   };
@@ -473,14 +554,14 @@ function buildCrowd(n) {
     x: new Float32Array(n), z: new Float32Array(n), heading: new Float32Array(n), dir: new Float32Array(n),
     bob: new Float32Array(n), moved: new Uint8Array(n),
     phase: new Uint8Array(n),   // stage in the event log at the current time
-    stage: new Uint8Array(n),   // stage the figure has walked to (can trail the log)
-    mode: new Uint8Array(n),    // 0 = following waypoints, 1 = walking along a queue
+    stage: new Uint8Array(n),   // stage the figure has reached (can trail the log)
+    mode: new Uint8Array(n),    // 0 = following waypoints, 1 = in a queue lane
     route: new Array(n).fill(null), rIdx: new Uint16Array(n),
-    s: new Float32Array(n), entryS: new Float32Array(n), qIdx: new Int32Array(n), logIdx: new Int32Array(n),
+    s: new Float32Array(n), qIdx: new Int32Array(n), logIdx: new Int32Array(n),
   };
 }
 
-// ---------------------------------------------------------------- queue length series for the chart
+// ================================================================ queue lengths for the chart
 function buildSeries(S) {
   const T = Math.ceil(S.endTime);
   const qc = new Int32Array(T + 2), qs = new Int32Array(T + 2);
@@ -492,10 +573,10 @@ function buildSeries(S) {
     add(qc, S.a[i], S.sc[i]);
     add(qs, S.ec[i], S.ss[i]);
   }
-  let maxQ = 1;
+  let maxC = 0, maxS = 0;
   for (let m = 1; m <= T; m++) { qc[m] += qc[m - 1]; qs[m] += qs[m - 1]; }
-  for (let m = 0; m <= T; m++) maxQ = Math.max(maxQ, qc[m], qs[m]);
-  return { T, qc, qs, maxQ };
+  for (let m = 0; m <= T; m++) { maxC = Math.max(maxC, qc[m]); maxS = Math.max(maxS, qs[m]); }
+  return { T, qc, qs, maxC, maxS, maxQ: Math.max(1, maxC, maxS) };
 }
 
 const chart = document.getElementById("chart");
@@ -508,6 +589,8 @@ function drawChartBase(S, series) {
   chart.width = w * dpr; chart.height = h * dpr;
   const off = document.createElement("canvas");
   off.width = chart.width; off.height = chart.height;
+  chartBase = { off, w, h, dpr, T: series.T };
+  if (!off.width || !off.height) return; // panel hidden on small screens
   const ctx = off.getContext("2d");
   ctx.scale(dpr, dpr);
   ctx.fillStyle = "#f4f7fa";
@@ -526,11 +609,10 @@ function drawChartBase(S, series) {
   ctx.fillStyle = "#4b6278";
   ctx.font = "10px system-ui, sans-serif";
   ctx.fillText(`max ${series.maxQ}`, 6, 11);
-  chartBase = { off, w, h, dpr, T: series.T };
 }
 
 function drawChart(t) {
-  if (!chartBase || !chartBase.off.width || !chartBase.off.height) return; // panel hidden on small screens
+  if (!chartBase || !chartBase.off.width || !chartBase.off.height) return;
   const { off, w, h, dpr, T } = chartBase;
   chartCtx.setTransform(1, 0, 0, 1, 0, 0);
   chartCtx.drawImage(off, 0, 0);
@@ -540,41 +622,47 @@ function drawChart(t) {
   chartCtx.beginPath(); chartCtx.moveTo(x, 0); chartCtx.lineTo(x, h); chartCtx.stroke();
 }
 
-// ---------------------------------------------------------------- replay state
+// ================================================================ replay state
 let S = null, series = null;
 let simT = 0, playing = true, speed = 2, snap = true, dragging = false;
+// Each desk and scanner has a short line in front of it: index 0 is being served.
+let deskLine = [], scanLine = [], nextSecRank = 0;
 const ciList = [], secList = [];
+const visQueue = { [ST_CIQ]: [], [ST_SECQ]: [] };
 const ui = Object.fromEntries(["clock", "admission", "s-arrived", "s-departed", "s-qc", "s-bc", "s-qs", "s-bs", "s-w",
-  "play", "timeline", "end-label", "close-mark", "scenario", "speeds"].map((id) => [id, document.getElementById(id)]));
+  "play", "timeline", "end-label", "close-mark", "scenario", "speeds", "pax", "pax-id", "pax-status", "pax-steps",
+  "pax-follow", "pax-close", "pick-random"].map((id) => [id, document.getElementById(id)]));
 
 function selectScenario(index) {
   S = SCENARIOS[index];
+  series = buildSeries(S);
+  sizeQueue(CHECKIN_Q, series.maxC);
+  sizeQueue(SECURITY_Q, series.maxS);
   buildStations(S);
   buildCrowd(S.a.length);
-  series = buildSeries(S);
   drawChartBase(S, series);
   simT = Math.min(simT, S.endTime);
   ui.timeline.max = S.endTime;
   ui["end-label"].textContent = `end ${Math.round(S.endTime)} min`;
-  const f = S.openTime / S.endTime;
-  ui["close-mark"].style.left = `calc(8px + (100% - 16px) * ${f})`;
+  ui["close-mark"].style.left = `calc(8px + (100% - 16px) * ${S.openTime / S.endTime})`;
+  if (selected >= 0) showCard(selected);
   snap = true;
 }
 
+// The exact state of the event log at time t.
 function computeState(t) {
   const c = crowd, n = c.n;
   ciList.length = 0; secList.length = 0;
   let arrived = 0, departed = 0, wSum = 0, busyDesks = 0, busyScanners = 0;
-  const deskBusy = new Uint8Array(S.desks), scanBusy = new Uint8Array(S.scanners);
   for (let i = 0; i < n; i++) {
     let ph;
-    if (t < S.a[i]) ph = 0;
-    else if (t < S.sc[i]) { ph = 1; ciList.push(i); }
-    else if (t < S.ec[i]) { ph = 2; deskBusy[S.desk[i]] = 1; busyDesks++; }
-    else if (t < S.ss[i]) { ph = 3; secList.push(i); }
-    else if (t < S.d[i]) { ph = 4; scanBusy[S.scan[i]] = 1; busyScanners++; }
-    else { ph = 5; departed++; wSum += S.d[i] - S.a[i]; }
-    if (ph > 0) arrived++;
+    if (t < S.a[i]) ph = ST_WAIT;
+    else if (t < S.sc[i]) { ph = ST_CIQ; ciList.push(i); }
+    else if (t < S.ec[i]) { ph = ST_DESK; busyDesks++; }
+    else if (t < S.ss[i]) { ph = ST_SECQ; secList.push(i); }
+    else if (t < S.d[i]) { ph = ST_SCAN; busyScanners++; }
+    else { ph = ST_LEAVE; departed++; wSum += S.d[i] - S.a[i]; }
+    if (ph > ST_WAIT) arrived++;
     c.phase[i] = ph;
   }
   secList.sort((p, q) => S.secRank[p] - S.secRank[q]);
@@ -584,15 +672,15 @@ function computeState(t) {
     qc: ciList.length, qs: secList.length };
 }
 
-// ---------------------------------------------------------------- walking
-// The model has no walking time, so the figures walk at a steady pace and may
-// trail the clock by a little. They still pass each stage in event-log order:
-// nobody leaves a queue or a station before the log says so, and the queues
-// keep their FIFO order. The statistics panel always shows the exact log state.
-const CIQ = 1, DESK = 2, SECQ = 3, SCAN = 4, LEAVE = 5, GONE = 6;
-const QUEUE_OF = { [CIQ]: LAYOUT.checkinQueue, [SECQ]: LAYOUT.securityQueue };
-const visQueue = { [CIQ]: [], [SECQ]: [] };
-const walkSpeed = () => 4.2 * Math.pow(Math.max(1, speed / 2), 0.5); // metres per real second
+// ================================================================ walking
+// Rules that keep the picture honest:
+//  * a figure leaves a queue, desk or scanner only after the event log says so;
+//  * the queues keep FIFO order, everyone enters through the entrance gap and walks
+//    the snake, and nobody walks through the person ahead;
+//  * a desk or scanner serves one person at a time; the next one waits just in front of it;
+//  * figures join the security queue in the log's order.
+// Walking takes time the model does not have, so figures that fall behind walk faster.
+const walkSpeed = () => 4.5 * Math.pow(Math.max(1, speed / 2), 0.5); // metres per real second
 
 const dummy = new THREE.Object3D();
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -604,6 +692,22 @@ function angleLerp(a, b, k) {
 }
 
 const routeDone = (i) => crowd.mode[i] === 0 && (!crowd.route[i] || crowd.rIdx[i] >= crowd.route[i].length);
+const stationOf = (i, st) => (st === ST_DESK ? S.desk[i] : S.scan[i]);
+const lineOf = (i, st) => (st === ST_DESK ? deskLine[S.desk[i]] : scanLine[S.scan[i]]);
+
+// Where place j of the line in front of desk or scanner k is (j = 0 is at the counter or in the arch).
+function stationSpot(st, k, j) {
+  return st === ST_DESK
+    ? { x: DESKS.standX - (j === 0 ? 0 : 1.2 + (j - 1) * 0.9), z: stations.deskZ[k] }
+    : { x: SCANNERS.x - (j === 0 ? 0 : 1.8 + (j - 1) * 0.9), z: stations.scanZ[k] };
+}
+
+function atStation(i, st) {
+  const c = crowd;
+  if (c.stage[i] !== st || c.mode[i] !== 2 || lineOf(i, st)[0] !== i) return false;
+  const p = stationSpot(st, stationOf(i, st), 0);
+  return Math.hypot(p.x - c.x[i], p.z - c.z[i]) < 0.05;
+}
 
 function setRoute(i, points) {
   crowd.route[i] = points; crowd.rIdx[i] = 0; crowd.mode[i] = 0;
@@ -612,138 +716,180 @@ function setRoute(i, points) {
 function startStage(i, stage) {
   const c = crowd;
   c.stage[i] = stage;
-  const lane = ((i % 5) - 2) * 0.45;
-  if (stage === CIQ) {
-    c.x[i] = LAYOUT.entrance.x - 1.5; c.z[i] = LAYOUT.entrance.z + lane; c.heading[i] = c.dir[i] = Math.PI / 2;
-    const join = joinRoute(LAYOUT.checkinQueue, visQueue[CIQ].length);
-    visQueue[CIQ].push(i);
-    setRoute(i, join.points);
-    c.entryS[i] = join.entry;
-  } else if (stage === DESK) {
+  const offset = ((i % 5) - 2) * 0.5;
+  if (stage === ST_CIQ) {
+    c.x[i] = DOOR_IN.x; c.z[i] = DOOR_IN.z + offset; c.heading[i] = c.dir[i] = Math.PI / 2;
+    setRoute(i, approachRoute(CHECKIN_Q));
+  } else if (stage === ST_DESK) {
     const z = stations.deskZ[S.desk[i]];
-    setRoute(i, [frontExit(LAYOUT.checkinQueue), { x: LAYOUT.deskStandX - 1.0, z }, { x: LAYOUT.deskStandX, z }]);
-  } else if (stage === SECQ) {
+    deskLine[S.desk[i]].push(i);
+    setRoute(i, [...exitRoute(CHECKIN_Q), { x: DESKS.standX - 2.2, z }]);
+  } else if (stage === ST_SECQ) {
     const z = stations.deskZ[S.desk[i]];
-    const join = joinRoute(LAYOUT.securityQueue, visQueue[SECQ].length);
-    visQueue[SECQ].push(i);
-    const edge = ((S.desks - 1) / 2) * LAYOUT.deskGap + 2.4; // walk around the end of the desk row
-    setRoute(i, [{ x: LAYOUT.deskStandX - 1.3, z }, { x: LAYOUT.deskStandX - 1.3, z: join.side * edge }, ...join.points]);
-    c.entryS[i] = join.entry;
-  } else if (stage === SCAN) {
+    deskLine[S.desk[i]].shift();
+    nextSecRank++;
+    const side = entrySide(SECURITY_Q);
+    const edge = side > 0 ? Math.max(...stations.deskZ) + 2.6 : Math.min(...stations.deskZ) - 2.4; // round the desk row
+    setRoute(i, [{ x: DESKS.standX - 1.3, z }, { x: DESKS.standX - 1.3, z: edge }, ...approachRoute(SECURITY_Q)]);
+  } else if (stage === ST_SCAN) {
     const z = stations.scanZ[S.scan[i]];
-    setRoute(i, [frontExit(LAYOUT.securityQueue), { x: LAYOUT.scanX - 3, z }, { x: LAYOUT.scanX, z }]);
-  } else if (stage === LEAVE) {
+    scanLine[S.scan[i]].push(i);
+    setRoute(i, [...exitRoute(SECURITY_Q), { x: SCANNERS.x - 3.4, z }]);
+  } else if (stage === ST_LEAVE) {
     const z = stations.scanZ[S.scan[i]];
-    setRoute(i, [{ x: LAYOUT.scanX + 3.6, z }, { x: LAYOUT.exit.x + 1.5, z: lane }]);
+    scanLine[S.scan[i]].shift();
+    setRoute(i, [{ x: SCANNERS.x + 3.6, z }, { x: DOOR_OUT.x, z: offset }]);
   }
 }
 
 // Put everybody where the log says, e.g. after scrubbing the timeline.
 function placeAll() {
   const c = crowd;
+  deskLine = Array.from({ length: S.desks }, () => []);
+  scanLine = Array.from({ length: S.scanners }, () => []);
+  nextSecRank = 0;
   for (let i = 0; i < c.n; i++) {
     const ph = c.phase[i];
     c.route[i] = null; c.rIdx[i] = 0; c.mode[i] = 0; c.moved[i] = 0; c.bob[i] = 0;
-    c.stage[i] = ph === 5 ? GONE : ph;
-    if (ph === CIQ || ph === SECQ) {
+    c.stage[i] = ph === ST_LEAVE ? ST_GONE : ph;
+    if (ph >= ST_SECQ) nextSecRank++;
+    if (ph === ST_CIQ || ph === ST_SECQ) {
       const p = queueSlot(QUEUE_OF[ph], c.logIdx[i]);
-      c.mode[i] = 1; c.s[i] = c.qIdx[i] = c.logIdx[i];
+      c.mode[i] = 1; c.s[i] = c.logIdx[i];
       c.x[i] = p.x; c.z[i] = p.z; c.heading[i] = p.heading;
-    } else if (ph === DESK || ph === SCAN) {
-      c.x[i] = ph === DESK ? LAYOUT.deskStandX : LAYOUT.scanX;
-      c.z[i] = ph === DESK ? stations.deskZ[S.desk[i]] : stations.scanZ[S.scan[i]];
-      c.heading[i] = Math.PI / 2;
+    } else if (ph === ST_DESK || ph === ST_SCAN) {
+      lineOf(i, ph).push(i);
+      const p = stationSpot(ph, stationOf(i, ph), 0);
+      c.mode[i] = 2; c.x[i] = p.x; c.z[i] = p.z; c.heading[i] = Math.PI / 2;
     }
   }
 }
 
 function orderQueues() {
   const c = crowd;
-  visQueue[CIQ].length = 0; visQueue[SECQ].length = 0;
+  visQueue[ST_CIQ].length = 0; visQueue[ST_SECQ].length = 0;
   for (let i = 0; i < c.n; i++) {
     const st = c.stage[i];
-    if (st === CIQ || st === SECQ) visQueue[st].push(i); // admission order = check-in FIFO order
+    if (st === ST_CIQ || st === ST_SECQ) visQueue[st].push(i); // index order = check-in FIFO order
   }
-  visQueue[SECQ].sort((p, q) => S.secRank[p] - S.secRank[q]);
-  visQueue[CIQ].forEach((i, k) => (c.qIdx[i] = k));
-  visQueue[SECQ].forEach((i, k) => (c.qIdx[i] = k));
+  visQueue[ST_SECQ].sort((p, q) => S.secRank[p] - S.secRank[q]);
+  visQueue[ST_CIQ].forEach((i, k) => (c.qIdx[i] = k));
+  visQueue[ST_SECQ].forEach((i, k) => (c.qIdx[i] = k));
 }
 
-// Move figure i forward by distance d; returns true if it moved.
-function walk(i, d) {
-  const c = crowd;
-  if (c.mode[i] === 0) {
-    const r = c.route[i];
-    if (!r) return false;
-    let left = d;
-    while (left > 0 && c.rIdx[i] < r.length) {
-      const p = r[c.rIdx[i]];
-      const dx = p.x - c.x[i], dz = p.z - c.z[i], len = Math.hypot(dx, dz);
-      if (len > 1e-3) c.dir[i] = Math.atan2(dx, dz);
-      if (len <= left) { c.x[i] = p.x; c.z[i] = p.z; left -= len; c.rIdx[i]++; }
-      else { c.x[i] += (dx / len) * left; c.z[i] += (dz / len) * left; left = 0; }
-    }
-    if (c.rIdx[i] >= r.length && (c.stage[i] === CIQ || c.stage[i] === SECQ)) {
-      c.mode[i] = 1; c.s[i] = c.entryS[i]; // now in the lane: follow the snake
-    }
-    return left < d;
+function walkRoute(i, d) {
+  const c = crowd, r = c.route[i];
+  if (!r) return false;
+  let left = d;
+  while (left > 0 && c.rIdx[i] < r.length) {
+    const p = r[c.rIdx[i]];
+    const dx = p.x - c.x[i], dz = p.z - c.z[i], len = Math.hypot(dx, dz);
+    if (len > 1e-3) c.dir[i] = Math.atan2(dx, dz);
+    if (len <= left) { c.x[i] = p.x; c.z[i] = p.z; left -= len; c.rIdx[i]++; }
+    else { c.x[i] += (dx / len) * left; c.z[i] += (dz / len) * left; left = 0; }
   }
-  const q = QUEUE_OF[c.stage[i]];
-  const diff = c.qIdx[i] - c.s[i];
-  if (Math.abs(diff) < 1e-4) return false;
-  c.s[i] += Math.sign(diff) * Math.min(Math.abs(diff), d / q.spacing);
-  const p = pathPos(q, c.s[i]);
+  return left < d;
+}
+
+function setPathPos(i, q) {
+  const c = crowd, p = pathPos(q, c.s[i]);
   const dx = p.x - c.x[i], dz = p.z - c.z[i];
   if (Math.hypot(dx, dz) > 1e-4) c.dir[i] = Math.atan2(dx, dz);
   c.x[i] = p.x; c.z[i] = p.z;
-  return true;
+}
+
+function stepSize(i, base, dt) {
+  // Stages the log is ahead of this figure: 0 on time, 1 when its current stage is already over.
+  const behind = Math.max(0, Math.min(crowd.phase[i], ST_LEAVE) - crowd.stage[i]);
+  return base * Math.min(3, 1 + 0.8 * behind) * dt;
 }
 
 function updateCrowd(dt) {
   const c = crowd;
   if (snap) placeAll();
   orderQueues();
-  const deskBusy = new Uint8Array(S.desks), scanBusy = new Uint8Array(S.scanners);
-  const base = walkSpeed();
+
+  // Stage changes, each allowed only when the log and the rules above agree.
   for (let i = 0; i < c.n; i++) {
-    const ph = c.phase[i];
-    let st = c.stage[i];
+    const ph = c.phase[i], st = c.stage[i];
     const atHead = c.mode[i] === 1 && c.qIdx[i] === 0 && c.s[i] < 0.05;
-    if (st === 0 && ph >= CIQ) startStage(i, CIQ);
-    else if (st === CIQ && ph > CIQ && atHead) startStage(i, DESK);
-    else if (st === DESK && ph > DESK && routeDone(i)) startStage(i, SECQ);
-    else if (st === SECQ && ph > SECQ && atHead) startStage(i, SCAN);
-    else if (st === SCAN && ph > SCAN && routeDone(i)) startStage(i, LEAVE);
-    else if (st === LEAVE && routeDone(i)) c.stage[i] = GONE;
-    st = c.stage[i];
-    if (st === 0 || st === GONE) continue;
-    if (snap) { c.moved[i] = 0; continue; }
-    // Figures that fall more than one stage behind the log walk faster to catch up.
-    const lag = Math.max(0, Math.min(ph, LEAVE) - st - 1);
-    c.moved[i] = walk(i, base * (1 + 0.7 * lag) * dt) ? 1 : 0;
-    const rest = c.mode[i] === 1 ? pathPos(QUEUE_OF[st], c.s[i]).heading : Math.PI / 2;
-    c.heading[i] = angleLerp(c.heading[i], c.moved[i] ? c.dir[i] : (st === DESK || st === SCAN ? Math.PI / 2 : rest),
-      Math.min(1, dt * (c.moved[i] ? 10 : 5)));
-    c.bob[i] = c.moved[i] ? c.bob[i] + dt * 11 : 0;
-    if (st === DESK && routeDone(i)) deskBusy[S.desk[i]] = 1;
-    if (st === SCAN && routeDone(i)) scanBusy[S.scan[i]] = 1;
+    if (st === ST_WAIT && ph >= ST_CIQ) startStage(i, ST_CIQ);
+    else if (st === ST_CIQ && ph > ST_CIQ && atHead) startStage(i, ST_DESK);
+    else if (st === ST_DESK && ph > ST_DESK && atStation(i, ST_DESK) && S.secRank[i] === nextSecRank) startStage(i, ST_SECQ);
+    else if (st === ST_SECQ && ph > ST_SECQ && atHead) startStage(i, ST_SCAN);
+    else if (st === ST_SCAN && ph > ST_SCAN && atStation(i, ST_SCAN)) startStage(i, ST_LEAVE);
+    else if (st === ST_LEAVE && routeDone(i)) c.stage[i] = ST_GONE;
   }
-  if (snap) {
-    for (let i = 0; i < c.n; i++) {
-      if (c.stage[i] === DESK) deskBusy[S.desk[i]] = 1;
-      if (c.stage[i] === SCAN) scanBusy[S.scan[i]] = 1;
+  if (snap) { c.moved.fill(0); return; }
+
+  const base = walkSpeed();
+  // Queues, front to back: stay one place behind the person ahead.
+  for (const st of [ST_CIQ, ST_SECQ]) {
+    const q = QUEUE_OF[st];
+    let prevS = -1, prevInside = true;
+    for (const i of visQueue[st]) {
+      if (c.stage[i] !== st) continue; // left the queue this frame
+      const d = stepSize(i, base, dt);
+      let moved = false;
+      if (c.mode[i] === 0) {
+        moved = walkRoute(i, d);
+        // Step through the entrance gap once the person ahead is inside and there is room.
+        if (routeDone(i) && prevInside && prevS <= lastIndex(q)) { c.mode[i] = 1; c.s[i] = lastIndex(q) + 1; }
+      }
+      if (c.mode[i] === 1) {
+        const stop = prevS + 1;
+        if (prevInside && c.s[i] > stop + 1e-4) {
+          c.s[i] = Math.max(stop, c.s[i] - d / q.spacing);
+          setPathPos(i, q);
+          moved = true;
+        }
+        prevS = c.s[i]; prevInside = true;
+      } else {
+        prevInside = false;
+      }
+      c.moved[i] = moved ? 1 : 0;
     }
   }
-  // Lights follow the figures, so a green light always has someone at the station.
-  stations.deskLights.forEach((m, k) => (m.material = deskBusy[k] ? MAT.lightOn : MAT.lightOff));
-  stations.scanLights.forEach((m, k) => (m.material = scanBusy[k] ? MAT.lightOn : MAT.lightOff));
+  // Everybody else walks their route; at a desk or scanner they then take their place in its line.
+  for (let i = 0; i < c.n; i++) {
+    const st = c.stage[i];
+    if (st === ST_DESK || st === ST_SCAN || st === ST_LEAVE) {
+      const d = stepSize(i, base, dt);
+      let moved = c.mode[i] === 0 && walkRoute(i, d);
+      if (st !== ST_LEAVE && routeDone(i)) c.mode[i] = 2;
+      if (c.mode[i] === 2) {
+        const p = stationSpot(st, stationOf(i, st), lineOf(i, st).indexOf(i));
+        const dx = p.x - c.x[i], dz = p.z - c.z[i], len = Math.hypot(dx, dz);
+        if (len > 1e-3) {
+          const k = Math.min(1, d / len);
+          c.x[i] += dx * k; c.z[i] += dz * k; c.dir[i] = Math.atan2(dx, dz);
+          moved = true;
+        }
+      }
+      c.moved[i] = moved ? 1 : 0;
+    }
+    if (st === ST_WAIT || st === ST_GONE) continue;
+    const rest = c.mode[i] === 1 ? pathPos(QUEUE_OF[st], c.s[i]).heading : c.mode[i] === 2 ? Math.PI / 2 : c.dir[i];
+    c.heading[i] = angleLerp(c.heading[i], c.moved[i] ? c.dir[i] : rest, Math.min(1, dt * (c.moved[i] ? 10 : 5)));
+    c.bob[i] = c.moved[i] ? c.bob[i] + dt * 11 : 0;
+  }
+}
+
+function updatePlates() {
+  const show = (plates, lines, st) => plates.forEach((plate, k) => {
+    const i = lines[k][0];
+    if (i === undefined) { plate.userData.show(null, false); return; }
+    plate.userData.show(paxName(i), i === selected, !atStation(i, st));
+  });
+  show(stations.deskPlates, deskLine, ST_DESK);
+  show(stations.scanPlates, scanLine, ST_SCAN);
 }
 
 function writeInstances() {
   const c = crowd, n = c.n;
   for (let i = 0; i < n; i++) {
     const st = c.stage[i];
-    if (st === 0 || st === GONE) {
+    if (st === ST_WAIT || st === ST_GONE) {
       c.body.setMatrixAt(i, HIDDEN); c.head.setMatrixAt(i, HIDDEN); c.bag.setMatrixAt(i, HIDDEN);
       continue;
     }
@@ -752,11 +898,11 @@ function writeInstances() {
     dummy.scale.setScalar(1);
     dummy.position.set(c.x[i], 0.6 + lift, c.z[i]);
     dummy.updateMatrix(); c.body.setMatrixAt(i, dummy.matrix);
-    dummy.position.set(c.x[i], 1.36 + lift, c.z[i]);
+    dummy.position.set(c.x[i], 1.34 + lift, c.z[i]);
     dummy.updateMatrix(); c.head.setMatrixAt(i, dummy.matrix);
-    // Bags are handed over at the desk.
-    if (st === CIQ || (st === DESK && !routeDone(i))) {
-      dummy.position.set(c.x[i] + 0.42 * Math.cos(th), 0, c.z[i] - 0.42 * Math.sin(th));
+    // The bag is carried on the right until it is handed over at the desk.
+    if (st === ST_CIQ || (st === ST_DESK && !atStation(i, ST_DESK))) {
+      dummy.position.set(c.x[i] - 0.36 * Math.cos(th), 0, c.z[i] + 0.36 * Math.sin(th));
       dummy.updateMatrix(); c.bag.setMatrixAt(i, dummy.matrix);
     } else {
       c.bag.setMatrixAt(i, HIDDEN);
@@ -765,6 +911,125 @@ function writeInstances() {
   for (const m of [c.body, c.head, c.bag]) m.instanceMatrix.needsUpdate = true;
 }
 
+// ================================================================ selected passenger
+let selected = -1, following = false;
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.6, 40),
+  new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, depthWrite: false }));
+ring.rotation.x = -Math.PI / 2;
+ring.visible = false;
+scene.add(ring);
+let tag = null;
+
+const fmt = (m) => `${m.toFixed(1)} min`;
+
+function showCard(i) {
+  ui["pax-id"].textContent = paxName(i);
+  const rows = [
+    ["Arrived", `t = ${Math.round(S.a[i])}`],
+    ["Check-in queue", `waited ${fmt(S.sc[i] - S.a[i])}`],
+    [`Desk D${S.desk[i] + 1}`, fmt(S.ec[i] - S.sc[i])],
+    ["Security queue", `waited ${fmt(S.ss[i] - S.ec[i])}`],
+    [`Scanner S${S.scan[i] + 1}`, fmt(S.d[i] - S.ss[i])],
+    ["Left for the gates", `total ${fmt(S.d[i] - S.a[i])}`],
+  ];
+  ui["pax-steps"].innerHTML = rows.map(([k, v]) => `<li><span>${k}</span><span>${v}</span></li>`).join("");
+  ui.pax.hidden = false;
+  lastCardKey = null;
+}
+
+function select(i, follow = false) {
+  selected = i;
+  following = follow;
+  if (tag) { scene.remove(tag); tag.material.map.dispose(); tag.material.dispose(); }
+  tag = textSprite(paxName(i), { height: 0.55, color: "#172b40", bg: "rgba(245,158,11,0.95)" });
+  scene.add(tag);
+  showCard(i);
+}
+
+function clearSelection() {
+  selected = -1; following = false; ring.visible = false;
+  if (tag) { scene.remove(tag); tag = null; }
+  ui.pax.hidden = true;
+}
+
+let lastCardKey = null;
+function updateSelection(dt) {
+  if (selected < 0) return;
+  const c = crowd, i = selected, st = c.stage[i];
+  const shown = st !== ST_WAIT && st !== ST_GONE;
+  ring.visible = tag.visible = shown;
+  if (shown) {
+    ring.position.set(c.x[i], 0.03, c.z[i]);
+    tag.position.set(c.x[i], 2.25, c.z[i]);
+  }
+  const atStop = (st2, verb, name) => (atStation(i, st2) ? `${verb} at ${name}`
+    : c.mode[i] === 2 && lineOf(i, st2)[0] !== i ? `next in line for ${name}` : `walking to ${name}`);
+  const status = {
+    [ST_WAIT]: `arrives at t = ${Math.round(S.a[i])}`,
+    [ST_CIQ]: c.mode[i] === 1 ? `in the check-in queue, place ${c.qIdx[i] + 1}` : "walking to the check-in queue",
+    [ST_DESK]: st === ST_DESK ? atStop(ST_DESK, "checking in", `desk D${S.desk[i] + 1}`) : "",
+    [ST_SECQ]: c.mode[i] === 1 ? `in the security queue, place ${c.qIdx[i] + 1}` : "walking to security",
+    [ST_SCAN]: st === ST_SCAN ? atStop(ST_SCAN, "being scanned", `scanner S${S.scan[i] + 1}`) : "",
+    [ST_LEAVE]: "walking to the gates",
+    [ST_GONE]: "left the terminal",
+  }[st];
+  const step = st === ST_WAIT ? -1 : st; // card rows: 0 arrived, 1-5 stages, 6 = all done
+  const key = `${status}|${step}|${following}`;
+  if (key !== lastCardKey) {
+    lastCardKey = key;
+    ui["pax-status"].textContent = status;
+    [...ui["pax-steps"].children].forEach((li, k) => {
+      li.classList.toggle("done", k < step);
+      li.classList.toggle("now", k === step);
+    });
+    ui["pax-follow"].classList.toggle("on", following);
+    ui["pax-follow"].textContent = following ? "Following" : "Follow";
+  }
+  if (following) {
+    const tx = shown ? c.x[i] : st === ST_WAIT ? DOOR_IN.x + 4 : DOOR_OUT.x - 3;
+    const tz = shown ? c.z[i] : 0;
+    const k = Math.min(1, dt * 3);
+    const dx = (tx - controls.target.x) * k, dz = (tz - controls.target.z) * k;
+    controls.target.x += dx; controls.target.z += dz;
+    camera.position.x += dx; camera.position.z += dz;
+  }
+}
+
+// Picking with the mouse: a click that does not drag selects the person under it.
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+let downAt = null;
+canvas.addEventListener("pointerdown", (e) => (downAt = [e.clientX, e.clientY]));
+canvas.addEventListener("pointerup", (e) => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) { downAt = null; return; }
+  downAt = null;
+  ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const hit = raycaster.intersectObjects([crowd.body, crowd.head], false)
+    .find((h) => h.instanceId !== undefined && crowd.stage[h.instanceId] !== ST_WAIT && crowd.stage[h.instanceId] !== ST_GONE);
+  if (hit) select(hit.instanceId, following);
+});
+
+ui["pax-follow"].addEventListener("click", () => {
+  following = !following;
+  if (following) flight = null;
+  lastCardKey = null;
+});
+ui["pax-close"].addEventListener("click", clearSelection);
+ui["pick-random"].addEventListener("click", () => {
+  // The next passenger to walk in, so the whole journey can be followed.
+  let i = 0;
+  while (i < S.a.length && S.a[i] <= simT + 0.5) i++;
+  if (i >= S.a.length) i = Math.floor(Math.random() * S.a.length);
+  select(i, true);
+  flight = null;
+  const v = VIEWS.follow;
+  camera.position.set(DOOR_IN.x + 4 + v[0], v[1], v[2]);
+  controls.target.set(DOOR_IN.x + 4, 0, 0);
+  if (!playing && simT < S.endTime) playing = true;
+});
+
+// ================================================================ statistics panel
 function updateUI(st) {
   ui.clock.textContent = Math.floor(simT).toLocaleString("en-US");
   const open = simT < S.openTime;
@@ -782,21 +1047,24 @@ function updateUI(st) {
   drawChart(simT);
 }
 
-// ---------------------------------------------------------------- camera views
+// ================================================================ camera views
 const VIEWS = {
-  overview: { pos: [2, 34, 40], target: [2, 0, 1] },
-  checkin: { pos: [-28, 13, 17], target: [-18, 0, 0] },
-  security: { pos: [2, 16, 24], target: [12, 0, -1] },
+  overview: { pos: [5, 40, 46], target: [5, 0, 1] },
+  checkin: { pos: [-30, 13, 17], target: [-18, 0, 0] },
+  security: { pos: [5, 19, 22], target: [15, 0, -6] },
+  follow: [0, 11, 13], // offset from the followed person
 };
 let flight = null;
 function flyTo(name, instant = false) {
+  following = false;
+  lastCardKey = null;
   const v = VIEWS[name];
   const to = { pos: new THREE.Vector3(...v.pos), target: new THREE.Vector3(...v.target) };
   if (instant) { camera.position.copy(to.pos); controls.target.copy(to.target); return; }
   flight = { from: { pos: camera.position.clone(), target: controls.target.clone() }, to, t: 0 };
 }
 
-// ---------------------------------------------------------------- controls
+// ================================================================ controls
 SCENARIOS.forEach((sc, i) => {
   const opt = document.createElement("option");
   opt.value = i;
@@ -823,6 +1091,7 @@ function togglePlay() {
 ui.play.addEventListener("click", togglePlay);
 window.addEventListener("keydown", (e) => {
   if (e.code === "Space" && e.target.tagName !== "SELECT") { e.preventDefault(); togglePlay(); }
+  if (e.code === "Escape") clearSelection();
 });
 ui.timeline.addEventListener("pointerdown", () => (dragging = true));
 window.addEventListener("pointerup", () => (dragging = false));
@@ -838,7 +1107,7 @@ function resize() {
 }
 window.addEventListener("resize", resize);
 
-// ---------------------------------------------------------------- main loop
+// ================================================================ main loop
 buildHall();
 selectScenario(0);
 resize();
@@ -855,6 +1124,8 @@ renderer.setAnimationLoop(() => {
   updateCrowd(dt);
   snap = false;
   writeInstances();
+  updatePlates();
+  updateSelection(dt);
   updateUI(st);
   if (flight) {
     flight.t = Math.min(1, flight.t + dt / 0.9);
@@ -864,6 +1135,11 @@ renderer.setAnimationLoop(() => {
     if (flight.t >= 1) flight = null;
   }
   controls.update();
+  // Hall signs fade out when the camera is close, so they never cover a followed person.
+  for (const s of Object.values(hallSigns)) {
+    s.material.opacity = Math.min(1, Math.max(0, (camera.position.distanceTo(s.position) - 14) / 10));
+    s.visible = s.material.opacity > 0.02;
+  }
   renderer.render(scene, camera);
   window.__sceneReady = true;
 });
