@@ -5,9 +5,21 @@ We model the flow of passengers through check-in desks and security scanners as 
 
 **Team:** Ceren Yüksel · Burkay Çakar · Nisa Atım
 
-The work is split into three lanes (A: Model, B: Analysis, C: Design & animation). Who works on which lane in each phase is described in [PLAN.md](PLAN.md).
+![Animation of passengers moving through check-in and security](docs/assets/animation.gif)
 
-The [submission notebook](notebooks/Airport_Checkin_Security.ipynb) contains the complete model, Event Graph, experiments, and animation. It can be opened and rerun as a standalone file with the Python dependencies below. See [PLAN.md](PLAN.md) for the academic requirements.
+The [submission notebook](notebooks/Airport_Checkin_Security.ipynb) contains the complete model, Event Graph, experiments, and animation. It can be opened and rerun as a standalone file with the Python dependencies below.
+
+The work was split into three lanes (A: Model, B: Analysis, C: Design & animation). The [project plan](docs/PLAN.md) (in Turkish) describes the academic requirements and who worked on which lane in each phase.
+
+## Results at a glance
+
+With 3 scanners, security capacity (0.6 passengers/min) is below the arrival rate (0.667 passengers/min), so the security queue keeps growing until admissions close and the system drains.
+
+![Queue length Q(t) over one simulated day](docs/assets/Qt_baseline.png)
+
+The 2×2 factorial experiment compares 3 or 5 check-in desks with 2 or 4 security scanners. The number of scanners dominates: going from 2 to 4 scanners cuts the mean time in system from about 500 minutes to under 25 minutes, while extra desks mainly shorten the check-in queue.
+
+![Interaction plot for desks and scanners](docs/assets/stage_b_interaction.png)
 
 ## Model summary
 
@@ -22,11 +34,9 @@ The [submission notebook](notebooks/Airport_Checkin_Security.ipynb) contains the
 ## Repository structure
 
 ```
-├── PLAN.md                     Project plan and task division
 ├── requirements.txt
 ├── notebooks/
-│   ├── Airport_Checkin_Security.ipynb   Submission notebook
-│   └── drafts/                         Lane notebooks
+│   └── Airport_Checkin_Security.ipynb   Submission notebook
 ├── src/airport_sim/
 │   ├── config.py               Parameters and experiment scenarios
 │   ├── model.py                SimPy model (Lane A)
@@ -35,15 +45,18 @@ The [submission notebook](notebooks/Airport_Checkin_Security.ipynb) contains the
 │   ├── validation.py           Little's Law and Erlang-C checks (Lane A)
 │   ├── analysis.py             Replications, confidence intervals, β, experiments (Lane B)
 │   └── animation.py            2D animation, 10% bonus (Lane C)
-├── docs/event_graph/           Event graph drawing (Lane C)
-├── docs/handoff/               Handoff notes between phases
+├── docs/
+│   ├── PLAN.md                 Project plan and task division (Turkish)
+│   ├── assets/                 Images used in this README
+│   ├── event_graph/            Event graph drawing (Lane C)
+│   └── handoff/                Handoff notes between phases
 ├── results/                    Generated plots and tables
 └── tests/                      Unit and integration tests
 ```
 
 ## Run the notebook
 
-Use a Python 3.11 environment. From the repository root, install the dependencies and open the submission notebook.
+Use a Python 3.11 or newer environment. From the repository root, install the dependencies and open the submission notebook.
 
 ```bash
 python -m pip install -r requirements.txt

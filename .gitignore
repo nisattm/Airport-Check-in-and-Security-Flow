@@ -20,3 +20,4 @@ env/
 results/*
 !results/.gitkeep
 *.gif
+!docs/assets/*.gif
