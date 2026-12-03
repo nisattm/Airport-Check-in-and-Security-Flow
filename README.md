@@ -5,7 +5,7 @@ We model the flow of passengers through check-in desks and security scanners as 
 
 **Team:** Ceren Yüksel · Burkay Çakar · Nisa Atım
 
-![Animation of passengers moving through check-in and security](docs/assets/animation.gif)
+![2D animation of passengers moving through check-in and security](docs/assets/animation.gif)
 
 The [submission notebook](notebooks/Airport_Checkin_Security.ipynb) contains the complete model, Event Graph, experiments, and animation. It can be opened and rerun as a standalone file with the Python dependencies below.
 
@@ -22,6 +22,8 @@ The 2×2 factorial experiment compares 3 or 5 check-in desks with 2 or 4 securit
 ![Interaction plot for desks and scanners](docs/assets/stage_b_interaction.png)
 
 ## Interactive 3D replay
+
+![3D replay of the baseline run: passengers queue for check-in and security](docs/assets/3d_replay.gif)
 
 [`docs/3d/index.html`](docs/3d/index.html) replays the same SimPy event log in a 3D terminal built with Three.js. Passengers walk from the entrance through the serpentine queues to the desks and scanners. The label above each desk and scanner shows who it is serving and who is walking up to it. Clicking a passenger, or "Follow a passenger", shows that passenger's desk, scanner and waiting times. The page has play, pause, speed and timeline controls, camera views, live statistics and a Q(t) chart. A menu switches between the baseline and the four factorial scenarios. Every scenario replays the same 958 passengers, so only the capacity changes.
 
