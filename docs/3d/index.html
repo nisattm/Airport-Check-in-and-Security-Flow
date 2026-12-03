@@ -446,8 +446,6 @@ function buildBarriers(q, group) {
 // ================================================================ people geometry
 const BODY = new THREE.CapsuleGeometry(0.25, 0.62, 4, 10);
 const HEAD = new THREE.SphereGeometry(0.18, 16, 12);
-const BAG = new THREE.BoxGeometry(0.16, 0.44, 0.32);
-BAG.translate(0, 0.24, 0);
 
 function staffMember(x, z, heading) {
   const g = new THREE.Group();
@@ -486,7 +484,6 @@ function buildStations(S) {
     group.add(box(1.0, 1.02, 2.4, MAT.counter, X, 0.51, z));
     group.add(box(1.2, 0.07, 2.6, MAT.counterTop, X, 1.06, z));
     group.add(box(0.06, 0.38, 0.55, MAT.screen, X + 0.25, 1.32, z - 0.5));
-    group.add(box(0.9, 0.14, 0.8, MAT.belt, X - 0.05, 0.3, z + 1.65)); // bag drop
     group.add(staffMember(DESKS.staffX, z, -Math.PI / 2));
     const plate = stationPlate(`D${k + 1}`);
     plate.position.set(X, 3.1, z);
@@ -517,7 +514,6 @@ function buildStations(S) {
 const SHIRTS = [0xe4572e, 0xf3a712, 0x29335c, 0x669bbc, 0x8fb36b, 0xc1666b, 0x4f6d7a, 0xd98c8c,
   0x8c5383, 0x2a9d8f, 0xe9c46a, 0x264653, 0x7a9e7e, 0xb56576];
 const SKINS = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac];
-const BAGS = [0x3d405b, 0x81b29a, 0xe07a5f, 0xf2cc8f, 0x5c5c5c, 0x6d597a];
 const hash = (n, salt) => {
   let h = (n * 2654435761 + salt * 40503) >>> 0;
   h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13;
@@ -529,8 +525,8 @@ let crowd = null;
 
 function buildCrowd(n) {
   if (crowd) {
-    scene.remove(crowd.body, crowd.head, crowd.bag);
-    for (const m of [crowd.body, crowd.head, crowd.bag]) m.dispose();
+    scene.remove(crowd.body, crowd.head);
+    for (const m of [crowd.body, crowd.head]) m.dispose();
   }
   const mk = (geo) => {
     const mesh = new THREE.InstancedMesh(geo, std(0xffffff, { roughness: 0.7 }), n);
@@ -542,15 +538,14 @@ function buildCrowd(n) {
     scene.add(mesh);
     return mesh;
   };
-  const body = mk(BODY), head = mk(HEAD), bag = mk(BAG);
+  const body = mk(BODY), head = mk(HEAD);
   const color = new THREE.Color();
   for (let i = 0; i < n; i++) {
     body.setColorAt(i, color.setHex(SHIRTS[hash(i, 1) % SHIRTS.length]));
     head.setColorAt(i, color.setHex(SKINS[hash(i, 2) % SKINS.length]));
-    bag.setColorAt(i, color.setHex(BAGS[hash(i, 3) % BAGS.length]));
   }
   crowd = {
-    body, head, bag, n,
+    body, head, n,
     x: new Float32Array(n), z: new Float32Array(n), heading: new Float32Array(n), dir: new Float32Array(n),
     bob: new Float32Array(n), moved: new Uint8Array(n),
     phase: new Uint8Array(n),   // stage in the event log at the current time
@@ -890,7 +885,7 @@ function writeInstances() {
   for (let i = 0; i < n; i++) {
     const st = c.stage[i];
     if (st === ST_WAIT || st === ST_GONE) {
-      c.body.setMatrixAt(i, HIDDEN); c.head.setMatrixAt(i, HIDDEN); c.bag.setMatrixAt(i, HIDDEN);
+      c.body.setMatrixAt(i, HIDDEN); c.head.setMatrixAt(i, HIDDEN);
       continue;
     }
     const lift = Math.abs(Math.sin(c.bob[i])) * 0.07, th = c.heading[i];
@@ -900,15 +895,8 @@ function writeInstances() {
     dummy.updateMatrix(); c.body.setMatrixAt(i, dummy.matrix);
     dummy.position.set(c.x[i], 1.34 + lift, c.z[i]);
     dummy.updateMatrix(); c.head.setMatrixAt(i, dummy.matrix);
-    // The bag is carried on the right until it is handed over at the desk.
-    if (st === ST_CIQ || (st === ST_DESK && !atStation(i, ST_DESK))) {
-      dummy.position.set(c.x[i] - 0.36 * Math.cos(th), 0, c.z[i] + 0.36 * Math.sin(th));
-      dummy.updateMatrix(); c.bag.setMatrixAt(i, dummy.matrix);
-    } else {
-      c.bag.setMatrixAt(i, HIDDEN);
-    }
   }
-  for (const m of [c.body, c.head, c.bag]) m.instanceMatrix.needsUpdate = true;
+  for (const m of [c.body, c.head]) m.instanceMatrix.needsUpdate = true;
 }
 
 // ================================================================ selected passenger
